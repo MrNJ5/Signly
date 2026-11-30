@@ -3,7 +3,7 @@
   "version": "3.1.0",
   "type": "module",
   "private": true,
-  "description": "SignBridge ISL camera-to-speech website: offline PWA, sentence builder, Cloudflare D1 shared sample library",
+  "description": "Signly ISL camera-to-speech translator: offline PWA, WebGL2 GPU tracking, and optional Cloudflare D1 sample sync",
   "scripts": {
     "serve": "npx http-server www -p 8000 -c-1",
     "dev": "wrangler pages dev www --port 8788",

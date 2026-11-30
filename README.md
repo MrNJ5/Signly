@@ -1,8 +1,8 @@
 # Signly
 
-Real-time Indian Sign Language (ISL) to speech translator running in the browser. Tracks two hands and upper-body pose on-device with MediaPipe (`WebGL2` GPU delegate) and classifies 262 INCLUDE word signs via a quantized `int8` neural network in a Web Worker.
+Browser-based Indian Sign Language (ISL) to speech translator. It runs MediaPipe hand and upper-body pose tracking on-device over WebGL2 and classifies 262 INCLUDE word signs using a quantized `int8` neural network in a Web Worker.
 
-**Live:** [signly.pages.dev](https://signly.pages.dev)
+Live deployment: [signly.pages.dev](https://signly.pages.dev)
 
 ![Signly Preview](www/icons/signly-og.png)
 
@@ -12,26 +12,25 @@ Real-time Indian Sign Language (ISL) to speech translator running in the browser
 | :---: | :---: |
 | ![Signly Desktop](docs/desktop.png) | ![Signly Mobile](docs/mobile.png) |
 
-## Overview
+## How it works
 
-- **On-device vision & GPU pipeline** — MediaPipe `HandLandmarker` and `PoseLandmarker` bound to a `high-performance` `WebGL2` `OffscreenCanvas` with zero-copy `<video>` texture uploads and automatic `webglcontextlost` CPU fallback (`www/lib/gpu.js`).
-- **INCLUDE word model (`SignBridgeNet-v4`)** — 262 ISL signs plus a `__background__` transition-rejection class (`97.43%` top-1 on the official `AI4Bharat/INCLUDE` test split). Quantized `int8` weights (`1.55 MB` `model.bin`) run inside `www/lib/inference-worker.js`.
-- **Continuous stabilization** — EMA probability smoothing, margin gating, and Shannon entropy checks prevent false intermediate words between signs.
-- **Interactive Sign Guide** — Searchable 262-sign reference with 60 fps interpolated skeleton animations, playback speed controls (`0.4x`, `0.65x`, `1x`), mirror toggle, and step-by-step instructions.
-- **Two-way conversation & offline PWA** — Speech synthesis (`Auto-speak`), sentence builder (`Copy`, `Undo`, `Clear`), Hearing Partner Reply modal (speech-to-text / typed), and offline caching via `www/sw.js`.
-- **Optional Cloudflare D1 sync** — Admin custom sign recording, edit/delete, JSON import/export, and auth endpoints under `functions/api/`.
+Hand and pose landmarks are extracted via MediaPipe (`HandLandmarker` and `PoseLandmarker`) attached to a `WebGL2` `OffscreenCanvas` (`powerPreference: 'high-performance'`), passing `<video>` frames directly to GPU textures and falling back to CPU if `webglcontextlost` fires (`www/lib/gpu.js`).
 
-## Project Structure
+Sequence classification runs off the main thread in `www/lib/inference-worker.js` using `SignBridgeNet-v4` (`www/lib/model.json` and `www/lib/model.bin`, `1.55 MB` quantized `int8` weights). The model covers 262 INCLUDE signs plus a `__background__` class (`97.43%` top-1 on the official `AI4Bharat/INCLUDE` test split). EMA probability smoothing, margin gating, and Shannon entropy filtering keep transitional hand movements from triggering false intermediate words.
+
+The UI includes a searchable 262-sign reference guide with 60 fps interpolated skeleton playback (`0.4x`, `0.65x`, `1x`), Web Speech API output, sentence controls (`Copy`, `Undo`, `Clear`), a Hearing Partner Reply modal (speech-to-text or typed text), and offline PWA caching (`www/sw.js`). Optional Cloudflare D1 endpoints under `functions/api/` handle custom sample sync and user sessions.
+
+## Repository layout
 
 ```text
 www/
-  index.html, app.js        Responsive UI, camera loop, Sign Guide
+  index.html, app.js        UI, camera capture, Sign Guide
   lib/core.js               196-dim holistic features, stabilizer, sentence store
-  lib/gpu.js                WebGL2 GPU probe, context-loss guards, mobile sizing
-  lib/inference-worker.js   Off-thread sequence model inference
+  lib/gpu.js                WebGL2 GPU probe, context-loss recovery, mobile sizing
+  lib/inference-worker.js   Worker wrapper for sequence model inference
   lib/model.json, model.bin Quantized int8 INCLUDE model
   lib/signs.json            262-sign guide keyframes and instructions
-  vendor/                   Bundled MediaPipe WASM & task models
+  vendor/                   Bundled MediaPipe WASM and task models
   sw.js                     Offline service worker
 functions/api/              Cloudflare Pages Functions (samples, auth, OAuth)
 migrations/                 D1 SQLite schema
@@ -39,16 +38,16 @@ training/                   INCLUDE download, feature extraction, training, guid
 test/                       node:test unit, parity, GPU, and stream suites
 ```
 
-## Development & Testing
+## Development
 
 ```bash
-npm test                    # Run all 34 unit, parity, GPU, and stream tests
-npm run serve               # Local static server (http://localhost:8000)
-npm run dev                 # Cloudflare Pages + D1 local dev (http://localhost:8788)
+npm test                    # 34 unit, parity, GPU, and continuous stream tests
+npm run serve               # Static server on http://localhost:8000
+npm run dev                 # Cloudflare Pages + D1 local dev on http://localhost:8788
 npm run deploy:cloudflare   # Deploy www/ to Cloudflare Pages
 ```
 
-## Reproducing the Model
+## Model training
 
 ```bash
 uv venv training/.venv --python 3.12
@@ -60,4 +59,4 @@ training/.venv/Scripts/python.exe training/make_sign_guide.py
 training/.venv/Scripts/python.exe training/evaluate_confusion.py
 ```
 
-Dataset: [AI4Bharat/INCLUDE](https://github.com/AI4Bharat/INCLUDE) / [Kaggle INCLUDE](https://www.kaggle.com/datasets/daskoushik/include) via holistic landmarks.
+Dataset: [AI4Bharat/INCLUDE](https://github.com/AI4Bharat/INCLUDE) / [Kaggle INCLUDE](https://www.kaggle.com/datasets/daskoushik/include) holistic landmarks.
