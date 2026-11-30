@@ -31,8 +31,7 @@ export async function onRequestGet({ request, env }) {
     role: session?.role || 'Guest',
     user: session ? { name: session.name, email: session.email || '', role: session.role } : null,
     providers: {
-      google: Boolean(env.GOOGLE_CLIENT_ID),
-      apple: Boolean(env.APPLE_CLIENT_ID)
+      google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
     }
   });
 }

@@ -5,9 +5,7 @@ import { onRequestPost as loginPost, onRequestGet as loginGet } from '../functio
 import { onRequestPost as logoutPost } from '../functions/api/logout.js';
 import { onRequestPost as registerPost } from '../functions/api/register.js';
 import { onRequestGet as googleAuthGet } from '../functions/api/auth/google.js';
-import { onRequestGet as appleAuthGet } from '../functions/api/auth/apple.js';
 import { onRequestGet as googleCallbackGet } from '../functions/api/auth/google/callback.js';
-import { onRequestPost as appleCallbackPost } from '../functions/api/auth/apple/callback.js';
 
 const frame = new Array(126).fill(0.1);
 const good = { id: 'abc-12345-xyz', label: 'Hello', frames: [frame], updatedAt: 1 };
@@ -96,7 +94,7 @@ test('login sets HttpOnly cookie and logout clears it', async () => {
     ok: true,
     role: 'Admin',
     user: { name: 'Admin', email: '', role: 'Admin' },
-    providers: { google: false, apple: false }
+    providers: { google: false }
   });
 
   const out = await logoutPost({ request: new Request('https://example.com/api/logout', { method: 'POST' }) });
@@ -125,8 +123,6 @@ test('register validates input and rejects unconfigured DB cleanly', async () =>
 test('oauth endpoints return 501 when unconfigured and 302 when configured', async () => {
   const unconfG = await googleAuthGet({ request: new Request('https://example.com/api/auth/google'), env: {} });
   assert.equal(unconfG.status, 501);
-  const unconfA = await appleAuthGet({ request: new Request('https://example.com/api/auth/apple'), env: {} });
-  assert.equal(unconfA.status, 501);
 
   const confG = await googleAuthGet({
     request: new Request('https://example.com/api/auth/google'),
@@ -148,10 +144,4 @@ test('oauth endpoints return 501 when unconfigured and 302 when configured', asy
     env: { GOOGLE_CLIENT_ID: 'gid', GOOGLE_CLIENT_SECRET: 'gsec' }
   });
   assert.equal(cbBadState.status, 400);
-
-  const appleCbNoSecret = await appleCallbackPost({
-    request: new Request('https://example.com/api/auth/apple/callback', { method: 'POST' }),
-    env: {}
-  });
-  assert.equal(appleCbNoSecret.status, 501);
 });

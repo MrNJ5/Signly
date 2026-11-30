@@ -1,3 +1,7 @@
 ADMIN_USER=Signbridge
 ADMIN_PASS=12345678
+SESSION_SECRET=replace-with-32-byte-random-secret
 
+# Google OAuth 2.0 (Authorized redirect URI: https://signly.pages.dev/api/auth/google/callback)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

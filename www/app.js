@@ -22,7 +22,7 @@
     let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, holisticWindow = [], lastHolisticSampleAt = 0, signStabilizer = createSignStabilizer(), latestModelFrame = null;
     let guideData = null, guideCategories = ['All'], activeGuideCategory = 'All', activeGuideKey = '', guidePlaying = true, guideSpeed = 0.65, guideMirror = true, guideProgress = 0, guideLoopPauseUntil = 0, guideLastTick = 0, guideRaf = null;
     // /api/samples is the shared library (Cloudflare D1). Local IndexedDB is the offline cache.
-    let apiReady = false, isAuthenticated = false, currentUser = null, oauthProviders = { google: false, apple: false };
+    let apiReady = false, isAuthenticated = false, currentUser = null, oauthProviders = { google: false };
     let sentence = createSentenceStore({ cooldownMs: 450 });
     let settings = loadSettings();
     let recognition = null, toastTimer = null;
@@ -836,7 +836,7 @@
     });
     $('clearReply').addEventListener('click',()=>{ $('heardText').textContent=''; $('heardLine').hidden=true; });
 
-    // Profile, Sign in & Sign up (Google, Apple ID, Email, Admin)
+    // Profile, Sign in & Sign up (Google, Email, Admin)
     function switchAuthTab(mode){
       const isSignIn=mode==='signin';
       $('tabSignIn').classList.toggle('active',isSignIn);
@@ -871,13 +871,13 @@
         const res=await fetch(`./api/auth/${provider}`,{credentials:'same-origin'});
         if(res.redirected){ window.location.href=res.url; return; }
         const data=await res.json().catch(()=>({}));
-        errEl.textContent=data.error||`${provider==='google'?'Google':'Apple ID'} sign-in is not configured on this server yet.`;
+        errEl.textContent=data.error||`${provider} sign-in is not configured on this server yet.`;
       }catch{
-        errEl.textContent=`${provider==='google'?'Google':'Apple ID'} sign-in requires a connected server with OAuth credentials.`;
+        errEl.textContent=`${provider} sign-in requires a connected server with OAuth credentials.`;
       }
     }
     $('googleLoginBtn').addEventListener('click',()=>handleOAuthClick('google'));
-    $('appleLoginBtn').addEventListener('click',()=>handleOAuthClick('apple'));
+
 
     $('loginCancel').addEventListener('click',()=>closeModal($('loginModal')));
     $('regCancel').addEventListener('click',()=>closeModal($('loginModal')));
