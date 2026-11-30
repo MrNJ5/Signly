@@ -6,3 +6,4 @@ node_modules/
 dataset/
 training/.venv/
 training/__pycache__/
+graphify-out/
