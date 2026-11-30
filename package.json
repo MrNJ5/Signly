@@ -1,23 +1,19 @@
 {
   "name": "signbridge-isl-to-speech",
-  "version": "2.2.0",
+  "version": "3.1.0",
+  "type": "module",
   "private": true,
-  "description": "SignBridge ISL camera translator, Cloudflare Pages, Supabase and Android app",
+  "description": "SignBridge ISL camera-to-speech website: offline PWA, sentence builder, Cloudflare D1 shared sample library",
   "scripts": {
     "serve": "npx http-server www -p 8000 -c-1",
-    "deploy:cloudflare": "wrangler pages deploy www --project-name signbridge-isl-to-speech",
-    "android:add": "cap add android",
-    "android:sync": "cap sync android",
-    "android:open": "cap open android",
-    "android:apk": "cd android && ./gradlew assembleDebug"
-  },
-  "dependencies": {
-    "@capacitor/android": "8.6.0",
-    "@capacitor/core": "8.6.0"
+    "dev": "wrangler pages dev www --port 8788",
+    "test": "node --test",
+    "db:migrate": "wrangler d1 migrations apply signbridge --local",
+    "db:migrate:remote": "wrangler d1 migrations apply signbridge --remote",
+    "deploy:cloudflare": "wrangler pages deploy www --project-name signly"
   },
   "devDependencies": {
-    "@capacitor/cli": "8.6.0",
-    "wrangler": "^4.0.0",
-    "http-server": "^14.1.1"
+    "http-server": "^14.1.1",
+    "wrangler": "^4.0.0"
   }
 }

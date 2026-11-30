@@ -1,3 +1,11 @@
-name = "signbridge-isl-to-speech"
-pages_build_output_dir = "./www"
-compatibility_date = "2026-11-06"
+name = "signly"
+compatibility_date = "2026-11-01"
+pages_build_output_dir = "www"
+
+# Create the database once, then paste its id here (see README):
+#   npx wrangler d1 create signbridge
+[[d1_databases]]
+binding = "DB"
+database_name = "signbridge"
+database_id = "ed707539-6295-442a-be78-bb325b7dcdce"
+migrations_dir = "migrations"

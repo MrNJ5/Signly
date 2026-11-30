@@ -1,0 +1,225 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { normalizeOneHand, normalizeLandmarks, handPositions, distance, predict, prepareModel, predictModel, prepareConvModel, predictConvModel, extractHolisticFrameFeatures, sequenceToTensor, prepareSequenceModel, predictSequenceModel, createSignStabilizer, createSentenceStore } from '../www/lib/core.js';
+
+const here = new URL('./', import.meta.url);
+
+function hand(radius = 1) {
+  return Array.from({ length: 21 }, (_, i) => ({
+    x: 0.5 + 0.1 * radius * Math.cos(i),
+    y: 0.5 + 0.1 * radius * Math.sin(i),
+    z: 0
+  }));
+}
+
+test('normalizeOneHand returns 63 wrist-relative values', () => {
+  const out = normalizeOneHand(hand());
+  assert.equal(out.length, 63);
+  assert.equal(out[0], 0);
+  assert.equal(out[1], 0);
+  assert.equal(normalizeOneHand([{ x: 0, y: 0, z: 0 }]), null);
+});
+
+test('normalization ignores hand size and position', () => {
+  const a = normalizeOneHand(hand());
+  const b = normalizeOneHand(hand(2).map((p) => ({ x: p.x * 3, y: p.y * 3, z: p.z * 3 })));
+  for (let i = 0; i < 63; i++) assert.ok(Math.abs(a[i] - b[i]) < 1e-9, `value ${i} differs`);
+});
+
+test('normalizeLandmarks keeps left/right slots and rejects empty input', () => {
+  assert.equal(normalizeLandmarks([]), null);
+  assert.equal(normalizeLandmarks([null, null]), null);
+  const both = normalizeLandmarks([hand(), hand(1)]);
+  assert.equal(both.length, 126);
+  assert.ok(both.slice(63).some((v) => v !== 0));
+});
+
+test('handPositions keeps frame-centred wrist locations and empty slots', () => {
+  const h = hand();
+  assert.deepEqual(handPositions([h]), [(h[0].x - 0.5) * 2, (h[0].y - 0.5) * 2, 0, 0]);
+  assert.deepEqual(handPositions([]), [0, 0, 0, 0]);
+});
+
+test('distance is zero for equal frames', () => {
+  assert.equal(distance([1, 2, 3], [1, 2, 3]), 0);
+  assert.ok(distance([0, 0], [1, 1]) > 0);
+});
+
+test('predict returns the nearest label and confidence', () => {
+  const features = normalizeLandmarks([hand()]);
+  const samples = [
+    { id: 'a', label: 'Hello', frames: [features] },
+    { id: 'b', label: 'Thanks', frames: [normalizeLandmarks([hand(3)])] }
+  ];
+  const result = predict(samples, features, 0.82);
+  assert.equal(result.label, 'Hello');
+  assert.equal(result.quality, 100);
+});
+
+test('predict rejects anything past the threshold and empty libraries', () => {
+  const features = normalizeLandmarks([hand()]);
+  const farAway = new Array(126).fill(5);
+  const samples = [{ id: 'a', label: 'Hello', frames: [farAway] }];
+  assert.equal(predict(samples, features, 0.5), null);
+  assert.equal(predict([], features), null);
+  assert.equal(predict(samples, null), null);
+});
+
+test('predict understands legacy one-hand frames', () => {
+  const features = normalizeLandmarks([hand()]);
+  const legacy = features.slice(0, 63);
+  const result = predict([{ id: 'legacy', label: 'Old', frames: [legacy] }], features, 0.82);
+  assert.equal(result.label, 'Old');
+});
+
+test('sentence store appends, dedupes and clears', () => {
+  const store = createSentenceStore({ cooldownMs: 100 });
+  assert.equal(store.add('Hello', 1000), true);
+  assert.equal(store.add('Hello', 1200), false, 'consecutive duplicate ignored');
+  assert.equal(store.add('Name', 1050), false, 'cooldown enforced');
+  assert.equal(store.add('Name', 2000), true);
+  assert.equal(store.text, 'Hello Name');
+  assert.equal(store.undo(), 'Name');
+  store.clear();
+  assert.equal(store.text, '');
+  assert.deepEqual(store.words, []);
+});
+
+test('extractHolisticFrameFeatures builds 196-dim vector and handles missing pose or hands', () => {
+  assert.equal(extractHolisticFrameFeatures([null, null], null), null);
+  const fNoPose = extractHolisticFrameFeatures([hand(), null], null, 16 / 9);
+  assert.equal(fNoPose.length, 196);
+  assert.equal(fNoPose[193], 1);
+  assert.equal(fNoPose[194], 0);
+  assert.equal(fNoPose[195], 0);
+
+  const pose = Array.from({ length: 33 }, (_, i) => ({ x: 0.5, y: 0.3 + i * 0.01, z: 0 }));
+  pose[11] = { x: 0.6, y: 0.4, z: 0 };
+  pose[12] = { x: 0.4, y: 0.4, z: 0 };
+  pose[0] = { x: 0.5, y: 0.2, z: 0 };
+  const fPose = extractHolisticFrameFeatures([hand(), hand(1.2)], pose, 16 / 9);
+  assert.equal(fPose[193], 1);
+  assert.equal(fPose[194], 1);
+  assert.equal(fPose[195], 1);
+  assert.ok(fPose.every((v) => Number.isFinite(v)));
+});
+
+test('sequenceToTensor masks velocity spikes when hand enters mid-sequence', () => {
+  const f1 = extractHolisticFrameFeatures([null, hand()], null, 16 / 9);
+  const f2 = extractHolisticFrameFeatures([hand(), hand()], null, 16 / 9);
+  const tensor = sequenceToTensor([f1, f2], 4);
+  assert.equal(tensor.length, 4);
+  assert.equal(tensor[0].length, 392);
+  // On transition frame 3 where left hand appeared, left-hand shape velocity must be zeroed
+  for (let i = 0; i < 63; i++) assert.equal(tensor[3][196 + i], 0);
+});
+
+test('sign stabilizer prevents intermediate word mixing during transitions and ambiguity', () => {
+  const labels = ['hello', 'thankyou', '__background__'];
+  const stab = createSignStabilizer({ emaAlpha: 0.6, minConfidence: 0.5, minMargin: 0.18, maxEntropy: 2.2, lockMs: 300 });
+
+  // Ambiguous mid-transition must not hold or commit
+  const ambig = stab.step(Float32Array.from([0.44, 0.42, 0.14]), labels, '__background__', 1000);
+  assert.equal(ambig.commit, false);
+  assert.notEqual(ambig.state, 'locked');
+
+  // Background class resets without false word
+  const bg = stab.step(Float32Array.from([0.1, 0.1, 0.8]), labels, '__background__', 1100);
+  assert.equal(bg.state, 'transition');
+  assert.equal(bg.commit, false);
+
+  // Clean stable hello holds then commits after lockMs
+  const h1 = stab.step(Float32Array.from([0.9, 0.05, 0.05]), labels, '__background__', 1200);
+  assert.equal(h1.state, 'holding');
+  assert.equal(h1.commit, false);
+  const h2 = stab.step(Float32Array.from([0.92, 0.04, 0.04]), labels, '__background__', 1550);
+  assert.equal(h2.state, 'locked');
+  assert.equal(h2.label, 'hello');
+  assert.equal(h2.commit, true);
+
+  // Repeated hold does not double-commit same word
+  const h3 = stab.step(Float32Array.from([0.92, 0.04, 0.04]), labels, '__background__', 1700);
+  assert.equal(h3.commit, false);
+
+  // Transition resets cleanly, then allows next sign without mixing
+  stab.step(Float32Array.from([0.05, 0.05, 0.9]), labels, '__background__', 1900);
+  stab.step(Float32Array.from([0.05, 0.05, 0.9]), labels, '__background__', 2000);
+  stab.step(Float32Array.from([0.04, 0.92, 0.04]), labels, '__background__', 2100);
+  const t2 = stab.step(Float32Array.from([0.04, 0.92, 0.04]), labels, '__background__', 2450);
+  assert.equal(t2.label, 'thankyou');
+  assert.equal(t2.commit, true);
+});
+
+test('trained word model reproduces the Python forward pass', () => {
+  const modelPath = new URL('../www/lib/model.json', here);
+  const binPath = new URL('../www/lib/model.bin', here);
+  const fixturePath = new URL('./model_fixture.json', here);
+  assert.ok(existsSync(modelPath), 'model.json must exist');
+  assert.ok(existsSync(binPath), 'model.bin must exist');
+  assert.ok(existsSync(fixturePath), 'model_fixture.json must exist');
+  const json = JSON.parse(readFileSync(modelPath, 'utf8'));
+  const model = prepareSequenceModel(json, readFileSync(binPath));
+  const { samples } = JSON.parse(readFileSync(fixturePath, 'utf8'));
+  assert.ok(model && samples.length);
+  for (const sample of samples) {
+    const got = predictSequenceModel(model, sample.frames, { returnProbs: true });
+    assert.equal(got.label, sample.predicted);
+    const maxP = Math.max(...sample.probs);
+    assert.ok(Math.abs(got.probability - maxP) < 0.02, `probability mismatch: JS=${got.probability} Py=${maxP}`);
+  }
+});
+
+test('sign guide covers every trained word', () => {
+  const guidePath = new URL('../www/lib/signs.json', here);
+  const modelPath = new URL('../www/lib/model.json', here);
+  assert.ok(existsSync(guidePath), 'signs.json must exist');
+  assert.ok(existsSync(modelPath), 'model.json must exist');
+  const guide = JSON.parse(readFileSync(guidePath, 'utf8'));
+  const model = JSON.parse(readFileSync(modelPath, 'utf8'));
+  const trainedWords = model.labels.filter((l) => l !== (model.backgroundLabel || '__background__'));
+  assert.equal(trainedWords.length, 262);
+  assert.deepEqual(Object.keys(guide.signs).sort(), [...trainedWords].sort());
+  for (const entry of Object.values(guide.signs)) {
+    assert.ok(entry.display && entry.category && entry.handedness, 'metadata present');
+    assert.ok(Array.isArray(entry.steps) && entry.steps.length === 3, 'three instruction steps');
+    assert.ok(entry.durationMs >= 1000, 'positive duration');
+    assert.ok(Array.isArray(entry.frames) && entry.frames.length >= 10, 'smooth keyframes');
+    for (const f of entry.frames) {
+      assert.equal(f.p.length, 16, '8 upper-body pose joints');
+      assert.ok(f.l !== null || f.r !== null, 'at least one hand visible');
+      if (f.l) assert.equal(f.l.length, 42);
+      if (f.r) assert.equal(f.r.length, 42);
+    }
+  }
+});
+
+test('continuous held-out stream recognizes all words in order without mixing false intermediates', () => {
+  const modelPath = new URL('../www/lib/model.json', here);
+  const binPath = new URL('../www/lib/model.bin', here);
+  const streamPath = new URL('./stream_fixture.json', here);
+  assert.ok(existsSync(streamPath), 'stream_fixture.json must exist');
+  const json = JSON.parse(readFileSync(modelPath, 'utf8'));
+  const model = prepareSequenceModel(json, readFileSync(binPath));
+  const stream = JSON.parse(readFileSync(streamPath, 'utf8'));
+  const stab = createSignStabilizer({ minConfidence: 0.49, minMargin: 0.17, maxEntropy: 2.3, lockMs: 250 });
+
+  const buf = [];
+  const committed = [];
+  for (let i = 0; i < stream.frames.length; i++) {
+    buf.push(Float32Array.from(stream.frames[i]));
+    if (buf.length > model.window) buf.shift();
+    if (buf.length < 14) continue;
+    const now = 1000 + i * 65;
+    const pred = predictSequenceModel(model, buf, { returnProbs: true });
+    const res = stab.step(pred.probs, model.labels, model.backgroundLabel, now);
+    if (res.commit) committed.push(res.label);
+  }
+  assert.deepEqual(committed, stream.expectedWords);
+});
+
+test('sentence store caps its length', () => {
+  const store = createSentenceStore({ limit: 3, cooldownMs: 0 });
+  ['a', 'b', 'c', 'd'].forEach((word, i) => store.add(word, i * 10));
+  assert.deepEqual(store.words, ['b', 'c', 'd']);
+});

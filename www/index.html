@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7f9" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/signly-icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/signly-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icons/signly-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/signly-apple-touch.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Signly" />
+  <meta property="og:title" content="Signly — ISL Translator" />
+  <meta property="og:description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta property="og:url" content="https://signly.pages.dev/" />
+  <meta property="og:image" content="https://signly.pages.dev/icons/signly-og.png" />
+  <meta property="og:image:secure_url" content="https://signly.pages.dev/icons/signly-og.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Signly — Indian Sign Language to Speech Translator" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Signly — ISL Translator" />
+  <meta name="twitter:description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta name="twitter:image" content="https://signly.pages.dev/icons/signly-og.png" />
+  <meta name="twitter:image:alt" content="Signly — Indian Sign Language to Speech Translator" />
+  <title>Signly — ISL Translator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@400;500;600;700&family=Sora:wght@600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --accent: #0f766e;
+      --accent-dark: #115e59;
+      --accent-ink: #ffffff;
+      --accent-soft: rgba(15, 118, 110, 0.1);
+      --accent-ring: rgba(15, 118, 110, 0.24);
+      --amber: #d97706;
+      --ink: #0f172a;
+      --muted: #475569;
+      --line: rgba(15, 23, 42, 0.09);
+      --surface: rgba(255, 255, 255, 0.88);
+      --surface-solid: #ffffff;
+      --canvas: #f6f7f9;
+      --canvas-glow:
+        radial-gradient(ellipse 80% 45% at 18% -8%, rgba(13, 148, 136, 0.09), transparent 56%),
+        radial-gradient(ellipse 65% 45% at 86% 2%, rgba(217, 119, 6, 0.06), transparent 56%);
+      --subtle: rgba(15, 23, 42, 0.045);
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.1);
+      --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 14px 34px rgba(15, 23, 42, 0.06);
+      --menu-shadow: 0 16px 40px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.05);
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    body.dark {
+      --accent: #10b981;
+      --accent-dark: #059669;
+      --accent-ink: #031a12;
+      --accent-soft: rgba(16, 185, 129, 0.14);
+      --accent-ring: rgba(16, 185, 129, 0.28);
+      --amber: #f59e0b;
+      --ink: #fafafa;
+      --muted: #a1a1aa;
+      --line: rgba(255, 255, 255, 0.09);
+      --surface: rgba(17, 17, 20, 0.78);
+      --surface-solid: #111114;
+      --canvas: #050507;
+      --canvas-glow:
+        radial-gradient(ellipse 85% 50% at 15% -10%, rgba(16, 185, 129, 0.10), transparent 58%),
+        radial-gradient(ellipse 70% 45% at 88% -6%, rgba(255, 255, 255, 0.06), transparent 58%);
+      --subtle: rgba(255, 255, 255, 0.055);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --shadow: 0 4px 10px rgba(0, 0, 0, 0.45), 0 18px 42px rgba(0, 0, 0, 0.55);
+      --menu-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    ::selection { background: var(--accent-soft); color: var(--ink); }
+    html, body { width: 100%; height: 100%; margin: 0; overscroll-behavior: none; }
+    body {
+      background-color: var(--canvas);
+      background-image: var(--canvas-glow);
+      background-attachment: fixed;
+      color: var(--ink);
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+      transition: background-color 220ms var(--ease-out), color 220ms var(--ease-out);
+    }
+    button, input, select { font: inherit; caret-color: var(--accent); }
+    button {
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out), opacity 160ms var(--ease-out);
+    }
+    button:active:not(:disabled) { transform: scale(0.96); }
+    button svg { transition: transform 180ms var(--ease-spring); }
+    button:active:not(:disabled) svg { transform: scale(0.92); }
+    @media (hover: hover) {
+      .nav-pill:hover, .ctrl-btn:hover:not(:disabled), .btn:hover:not(:disabled), .menu-btn:hover, .icon-close:hover {
+        transform: translateY(-1px);
+      }
+      .nav-pill:hover svg { transform: scale(1.08); }
+      .menu-item:hover { transform: translateX(2px); }
+    }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+
+    .mono, .countdown, .sample-meta, .hold-score {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Topbar */
+    .topbar {
+      height: calc(58px + var(--safe-top));
+      padding: var(--safe-top) calc(clamp(12px, 2.5vw, 28px) + var(--safe-right)) 0 calc(clamp(12px, 2.5vw, 28px) + var(--safe-left));
+      background: var(--surface);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border-bottom: 1px solid var(--line);
+      box-shadow: var(--card-edge);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      z-index: 15;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: baseline;
+      font-family: 'Syne', 'Outfit', sans-serif;
+      font-size: clamp(21px, 2.2vw, 25px);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 1;
+      white-space: nowrap;
+      user-select: none;
+      transition: transform 200ms var(--ease-spring), letter-spacing 200ms var(--ease-out);
+    }
+    .brand-accent {
+      color: var(--accent);
+      transition: color 180ms var(--ease-out);
+    }
+    @media (hover: hover) {
+      .brand:hover { letter-spacing: -0.025em; }
+    }
+    .top-actions { display: flex; align-items: center; gap: 8px; position: relative; }
+
+    .nav-pill {
+      border: 1px solid var(--line);
+      background: var(--surface-solid);
+      color: var(--ink);
+      min-height: 40px;
+      padding: 0 14px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .nav-pill svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+
+    .role-pill {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 4px 10px;
+      display: none;
+      white-space: nowrap;
+    }
+    body.admin-mode .role-pill { display: inline-flex; }
+
+    /* Animated Hamburger Button */
+    .menu-btn {
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-solid);
+      color: var(--ink);
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4.5px;
+      flex: none;
+    }
+    .menu-line {
+      width: 17px;
+      height: 1.8px;
+      border-radius: 999px;
+      background: currentColor;
+      transform-origin: center;
+      transition: transform 200ms var(--ease-out), opacity 150ms var(--ease-out);
+    }
+    .menu-btn[aria-expanded="true"] { background: var(--subtle); border-color: var(--accent-ring); }
+    .menu-btn[aria-expanded="true"] .menu-line:nth-child(1) { transform: translateY(6.3px) rotate(45deg); }
+    .menu-btn[aria-expanded="true"] .menu-line:nth-child(2) { opacity: 0; transform: scaleX(0.4); }
+    .menu-btn[aria-expanded="true"] .menu-line:nth-child(3) { transform: translateY(-6.3px) rotate(-45deg); }
+
+    /* Origin-Aware Dropdown Menu */
+    .menu-dropdown {
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      width: min(296px, calc(100vw - 24px));
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--menu-shadow);
+      padding: 8px;
+      z-index: 25;
+      transform-origin: top right;
+      opacity: 0;
+      visibility: hidden;
+      transform: scale(0.95) translateY(-6px);
+      filter: blur(2px);
+      pointer-events: none;
+      transition: transform 140ms var(--ease-out), opacity 130ms var(--ease-out), filter 130ms var(--ease-out), visibility 0s linear 140ms;
+    }
+    .menu-dropdown.open {
+      opacity: 1;
+      visibility: visible;
+      transform: scale(1) translateY(0);
+      filter: blur(0);
+      pointer-events: auto;
+      transition: transform 200ms var(--ease-spring), opacity 160ms var(--ease-out), filter 160ms var(--ease-out), visibility 0s;
+    }
+    .menu-dropdown .menu-item {
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+    .menu-dropdown.open .menu-item { opacity: 1; transform: translateY(0); }
+    .menu-dropdown.open .menu-item:nth-of-type(1) { transition-delay: 25ms; }
+    .menu-dropdown.open .menu-item:nth-of-type(2) { transition-delay: 50ms; }
+    .menu-dropdown.open .menu-item:nth-of-type(3) { transition-delay: 75ms; }
+    .menu-profile-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 10px 12px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 6px;
+    }
+    .menu-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      flex: none;
+    }
+    .menu-profile-info { min-width: 0; }
+    .menu-profile-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .menu-profile-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .menu-item {
+      width: 100%;
+      min-height: 42px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      text-align: left;
+    }
+    .menu-item-left { display: flex; align-items: center; gap: 10px; }
+    .menu-item svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
+    .menu-item-badge { font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
+    .menu-sep { height: 1px; background: var(--line); margin: 6px 4px; }
+
+    .theme-row { padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .theme-row-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    .theme-seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-btn {
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .seg-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+    .seg-btn svg { width: 12px; height: 12px; }
+
+    @media (hover: hover) and (pointer: fine) {
+      .nav-pill:hover, .secondary-btn:hover, .small-btn:hover, .menu-btn:hover { background: var(--subtle); }
+      .menu-item:hover { background: var(--subtle); }
+      .menu-item:hover svg { color: var(--accent); }
+      .text-btn:hover { background: var(--subtle); color: var(--ink); }
+      .primary-btn:hover:not(:disabled), .speak-primary:hover:not(:disabled) { background: var(--accent-dark); }
+      .oauth-btn:hover:not(:disabled) { background: var(--subtle); border-color: var(--muted); }
+      .danger-btn:hover { background: var(--red-soft); border-color: var(--red); }
+      .word-chip:hover { border-color: var(--accent); color: var(--accent); }
+    }
+
+    .text-btn { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; min-height: 40px; padding: 0 12px; border-radius: 999px; }
+    .primary-btn, .secondary-btn {
+      min-height: 44px;
+      border-radius: 999px;
+      padding: 0 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .primary-btn { border: 0; background: var(--accent); color: var(--accent-ink); }
+    .primary-btn svg, .secondary-btn svg { width: 16px; height: 16px; flex: none; }
+    .secondary-btn { border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); }
+    .danger-btn { border: 1px solid var(--line); background: var(--surface-solid); color: var(--red); border-radius: 999px; min-height: 36px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+
+    main {
+      width: 100%;
+      height: calc(100dvh - 58px - var(--safe-top));
+      padding: 14px calc(clamp(12px, 2.2vw, 28px) + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(clamp(12px, 2.2vw, 28px) + var(--safe-left));
+      overflow: hidden;
+    }
+    .page { display: none; width: 100%; height: 100%; min-height: 0; }
+    .page.active { display: block; }
+
+    /* Translator Layout */
+    .user-layout { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
+    .camera-slot { height: 100%; min-height: 0; min-width: 0; }
+    .camera-card {
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 8px;
+      gap: 8px;
+      background: var(--surface);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: var(--shadow), var(--card-edge);
+      overflow: hidden;
+    }
+
+    /* Clean Curved Video Viewport — ZERO overlays blocking the camera */
+    .video-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      border-radius: 16px;
+      background: #08080a;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .video-wrap video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      will-change: transform;
+      backface-visibility: hidden;
+    }
+    #handOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; will-change: transform; transform: translateZ(0); }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      color: #fafafa;
+      text-align: center;
+      padding: 20px;
+      background: radial-gradient(ellipse at center, #18181b, #050507 75%);
+    }
+    .camera-placeholder svg { width: 40px; height: 40px; color: var(--accent); }
+    .camera-placeholder strong { font-size: 16px; }
+    .camera-placeholder span { font-size: 13px; color: #a1a1aa; max-width: 30ch; }
+
+    .camera-controls {
+      flex: 0 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      padding: 0;
+    }
+    .ctrl-btn {
+      min-height: 42px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: var(--surface-solid);
+      color: var(--ink);
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .ctrl-btn svg { width: 17px; height: 17px; flex: none; transition: transform 260ms var(--ease-spring), color 180ms var(--ease-out); }
+    .ctrl-btn.is-active, .ctrl-btn.is-playing { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
+    .ctrl-btn.is-paused { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: var(--amber); }
+    .ctrl-btn.is-paused svg { transform: scale(1.08); }
+    .ctrl-btn.is-muted { background: var(--red-soft); border-color: rgba(220, 38, 38, 0.35); color: var(--red); }
+    .ctrl-btn.is-muted svg { transform: scale(0.95); }
+    .ctrl-btn.is-flipped { background: rgba(14, 165, 233, 0.14); border-color: rgba(14, 165, 233, 0.42); color: #0284c7; }
+    :root[data-theme="dark"] .ctrl-btn.is-flipped { color: #38bdf8; }
+    .ctrl-btn.is-flipped svg { transform: rotate(180deg); }
+    .ctrl-btn.is-listening { background: var(--red-soft); border-color: var(--red); color: var(--red); animation: pulseGlow 1.4s ease-in-out infinite; }
+    @keyframes pulseGlow { 50% { opacity: 0.72; } }
+
+    .camera-hint {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      padding: 4px 12px 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Two-Way Conversation Stage */
+    .conversation-panel { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+    .translation-card { flex: 1; justify-content: space-between; }
+    .stage-card {
+      background: var(--surface);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: var(--shadow), var(--card-edge);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 0;
+    }
+    .translation-card { justify-content: space-between; }
+    .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .stage-label { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .stage-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .stage-dot.amber { background: var(--amber); }
+    .stage-tools { display: flex; align-items: center; gap: 6px; }
+    .mini-btn {
+      min-height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-solid);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .mini-btn:hover:not(:disabled) { color: var(--ink); background: var(--subtle); }
+    .mini-btn.is-active { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
+
+    .hold-meter { background: var(--subtle); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 10px; }
+    .hold-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .hold-word { font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hold-word.locking { color: var(--amber); font-weight: 700; }
+    .hold-score { font-size: 11px; font-weight: 600; color: var(--amber); flex: none; }
+    .hold-track { margin-top: 6px; height: 3px; width: 100%; border-radius: 999px; background: rgba(161, 161, 170, 0.22); overflow: hidden; }
+    .hold-bar { height: 100%; width: 100%; background: var(--amber); transform-origin: left center; transform: scaleX(0); transition: transform 80ms linear; }
+
+    .sentence-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 6px 0; overflow-y: auto; }
+    .translation-text {
+      font-size: clamp(22px, 2.5vw, 32px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+      transition: color 180ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+    .translation-text.filled { color: var(--ink); }
+    .translation-text.pop { animation: signPop 280ms var(--ease-out); }
+    @keyframes signPop {
+      0% { transform: scale(0.96) translateY(2px); opacity: 0.65; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .word-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .word-chips:empty { display: none; }
+    .word-chip {
+      border: 1px solid var(--line);
+      background: var(--subtle);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      animation: chipIn 200ms var(--ease-out) both;
+    }
+    @keyframes chipIn { from { opacity: 0; transform: translateY(4px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    .translation-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .translation-sub { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+    .speak-primary {
+      min-height: 44px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+    .speak-primary svg { width: 17px; height: 17px; }
+    .speak-primary.speaking { box-shadow: 0 0 0 4px var(--accent-ring); }
+
+    /* Hearing Partner Reply Card */
+    .reply-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .reply-form { display: flex; gap: 8px; align-items: center; }
+    .reply-form[hidden] { display: none; }
+    .heard-box { background: var(--subtle); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .heard-box[hidden] { display: none; }
+    .heard-text { font-size: clamp(18px, 2vw, 24px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere; }
+
+    /* Admin Page */
+    .admin-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); gap: 14px; }
+    .admin-side { height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
+    .admin-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 2px; }
+    .admin-title h1 { font-size: 19px; letter-spacing: -0.025em; margin: 0 0 2px; }
+    .admin-title p { margin: 0; color: var(--muted); font-size: 12px; }
+    .admin-actions { display: flex; align-items: center; gap: 4px; }
+    .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; height: 100%; }
+    .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow), var(--card-edge); padding: 16px; min-width: 0; min-height: 0; overflow: hidden; }
+    .admin-card h2 { font-size: 14px; margin: 0 0 4px; }
+    .admin-card .desc { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+
+    .field-label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 6px; }
+    .field {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 10px 12px;
+      outline: none;
+      background: var(--surface-solid);
+      color: var(--ink);
+      font-size: 14px;
+      transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+    }
+    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field.range { padding: 0; border: 0; min-height: 30px; box-shadow: none; accent-color: var(--accent); }
+    .pass-wrap { position: relative; display: flex; align-items: center; }
+    .pass-wrap .field { padding-right: 46px; }
+    .pass-eye { position: absolute; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; }
+    .pass-eye svg { width: 17px; height: 17px; }
+
+    .admin-formline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+    .admin-formline .field-label { grid-column: 1 / -1; margin: 0 0 -2px; }
+    .record-symbol { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; flex: none; }
+    .record-box { background: var(--subtle); border: 1px dashed var(--line); border-radius: 12px; padding: 9px 12px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .record-tools { display: flex; align-items: center; gap: 8px; }
+    .countdown { font-weight: 700; color: var(--accent); font-size: 14px; min-width: 32px; text-align: center; }
+    .stop-btn { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--ink); color: var(--surface-solid); font-size: 12px; font-weight: 600; display: none; }
+    .stop-btn.show { display: inline-flex; }
+    .cloud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .cloud-pill { font-size: 11px; color: var(--muted); }
+    .cloud-pill.ready { color: var(--accent); }
+    .cloud-pill.error { color: var(--red); }
+    .sync-cloud-btn { display: none; border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 600; }
+    .sync-cloud-btn.show { display: inline-flex; }
+    .record-indicator { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .record-indicator.recording .dot { background: var(--red); animation: pulseGlow 1s infinite; }
+    .admin-note { font-size: 11px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
+    .samples-card { display: flex; flex-direction: column; }
+    .sample-list { display: flex; flex-direction: column; overflow: auto; min-height: 0; flex: 1; }
+    .sample-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .sample-row:last-child { border-bottom: 0; }
+    .sample-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+    .sample-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .sample-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .small-btn { border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; min-height: 36px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+    .empty-list { padding: 24px 10px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* Auth Modal Tabs & OAuth */
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 3px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .auth-tab {
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      min-height: 36px;
+    }
+    .auth-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+    .auth-pane[hidden] { display: none; }
+
+    .oauth-stack { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .oauth-btn {
+      min-height: 44px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--surface-solid);
+      color: var(--ink);
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .oauth-btn svg { width: 17px; height: 17px; flex: none; }
+    .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 600; margin: 4px 0 8px; }
+    .or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+    .profile-summary { background: var(--subtle); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin-bottom: 12px; }
+    .profile-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+    .profile-row span:first-child { color: var(--muted); }
+    .profile-row strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Modals & Mobile Bottom Sheets */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 5, 7, 0.58);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 30;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 180ms var(--ease-out), visibility 0s linear 180ms;
+    }
+    .modal-backdrop.show { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 180ms var(--ease-out), visibility 0s; }
+    .modal {
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.34), var(--card-edge);
+      width: min(100%, 420px);
+      max-height: 88dvh;
+      overflow-y: auto;
+      padding: 24px;
+      transform: scale(0.96) translateY(6px);
+      opacity: 0;
+      transition: transform 220ms var(--ease-out), opacity 180ms var(--ease-out);
+      will-change: transform, opacity;
+    }
+    .modal-backdrop.show .modal { transform: scale(1) translateY(0); opacity: 1; }
+    .sheet-grabber { display: none; width: 38px; height: 4px; border-radius: 999px; background: var(--line); margin: -8px auto 14px; touch-action: none; }
+    .modal h2 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.02em; }
+    .modal p { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+    .error { font-size: 12px; color: var(--red); min-height: 18px; margin-top: 8px; line-height: 1.4; }
+    .check-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink); margin-top: 14px; min-height: 38px; }
+    .check-row input { width: 18px; height: 18px; accent-color: var(--accent); flex: 0 0 18px; }
+
+    /* Sign Guide */
+    .nav-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
+    .guide-modal { width: min(100%, 820px); max-height: 90dvh; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+    .guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
+    .guide-head p { margin: 2px 0 0; }
+    .icon-close {
+      width: 36px;
+      height: 36px;
+      flex: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    }
+    .icon-close:active { transform: scale(0.95); }
+    .icon-close svg { width: 16px; height: 16px; }
+
+    .guide-toolbar { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+    .guide-search-wrap { position: relative; display: flex; align-items: center; }
+    .guide-search-icon { position: absolute; left: 12px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+    .guide-search { padding-left: 36px; padding-right: 38px; min-height: 40px; }
+    .guide-clear {
+      position: absolute;
+      right: 6px;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      line-height: 1;
+    }
+    .guide-clear[hidden] { display: none; }
+
+    .guide-cats {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 1px 4px;
+      scrollbar-width: none;
+    }
+    .guide-cats::-webkit-scrollbar { display: none; }
+    .cat-pill {
+      flex: none;
+      min-height: 32px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: transform 120ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+    }
+    .cat-pill.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+    .guide-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 14px; align-items: start; min-height: 0; flex: 1; overflow-y: auto; padding-right: 2px; }
+    .guide-list-wrap { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .guide-list-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); padding: 0 2px; }
+    .guide-list {
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 6px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+    .sign-chip {
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: transform 120ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
+    }
+    .sign-chip .chip-h {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      opacity: 0.85;
+    }
+    .sign-chip.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+    .sign-chip.active .chip-h { color: var(--accent-ink); opacity: 0.9; }
+
+    .guide-stage { display: flex; flex-direction: column; gap: 10px; }
+    .guide-preview {
+      background: var(--canvas);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .guide-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .guide-word-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .guide-badges { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .guide-badge {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+    .guide-badge.accent { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
+
+    .guide-canvas-box {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #090b0f;
+      border: 1px solid var(--line);
+      aspect-ratio: 380 / 310;
+    }
+    .guide-canvas-box canvas { width: 100%; height: 100%; display: block; }
+    .guide-phase-pill {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      color: #fafafa;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 3px 9px;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+    }
+    .guide-legend {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      display: flex;
+      gap: 8px;
+      font-size: 10px;
+      font-weight: 600;
+      color: #e4e4e7;
+      background: rgba(9, 11, 15, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      padding: 3px 8px;
+      pointer-events: none;
+    }
+    .legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+    .legend-dot.right { background: #10b981; }
+    .legend-dot.left { background: #60a5fa; }
+
+    .guide-scrub-row { display: flex; align-items: center; gap: 8px; }
+    .guide-play-btn {
+      width: 34px;
+      height: 34px;
+      flex: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-solid);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+    }
+    .guide-play-btn svg { width: 14px; height: 14px; }
+    .guide-scrub { flex: 1; margin: 0; }
+    .guide-controls-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+    .speed-seg {
+      display: inline-grid;
+      grid-template-columns: repeat(3, auto);
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .speed-btn {
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 110ms var(--ease-out);
+    }
+    .speed-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+    .guide-mini-actions { display: flex; gap: 5px; }
+
+    .guide-steps {
+      background: var(--subtle);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .guide-steps-head { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--muted); }
+    .guide-step {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--ink);
+      transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+    .guide-step.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-ring);
+    }
+    .guide-step-num {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      border-radius: 50%;
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      font-size: 10px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      margin-top: 1px;
+      transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+    .guide-step.active .guide-step-num {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .guide-tip { font-size: 11px; color: var(--muted); padding-top: 2px; line-height: 1.4; }
+    @media (hover: hover) and (pointer: fine) {
+      .sign-chip:hover:not(.active), .cat-pill:hover:not(.active), .guide-play-btn:hover, .icon-close:hover {
+        background: var(--surface-solid);
+        border-color: var(--accent-ring);
+      }
+    }
+
+    .toast {
+      position: fixed;
+      bottom: calc(18px + var(--safe-bottom));
+      left: 50%;
+      transform: translate(-50%, 16px) scale(0.98);
+      opacity: 0;
+      pointer-events: none;
+      background: var(--ink);
+      color: var(--surface-solid);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 11px 18px;
+      border-radius: 999px;
+      z-index: 40;
+      transition: transform 280ms var(--ease-drawer), opacity 220ms var(--ease-out);
+      box-shadow: var(--shadow);
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+    @media (min-width: 761px) {
+      .user-layout { grid-template-columns: minmax(340px, 1.08fr) minmax(360px, 0.92fr); grid-template-rows: minmax(0, 1fr); gap: 16px; align-items: stretch; }
+      .admin-layout { grid-template-columns: minmax(280px, 1.15fr) minmax(340px, 1fr); }
+    }
+
+    @media (min-width: 761px) and (max-width: 1023px) {
+      .user-layout { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .ctrl-label { display: none; }
+    }
+
+    /* Smartphone: Balanced Native Split-Studio (Camera + Speech simultaneously visible) */
+    @media (max-width: 760px) {
+      html, body {
+        height: auto;
+        min-height: 100dvh;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: auto;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+      }
+      .topbar { position: sticky; top: 0; height: calc(46px + var(--safe-top)); padding-left: calc(12px + var(--safe-left)); padding-right: calc(12px + var(--safe-right)); }
+      .brand { font-size: 19px; }
+      .nav-pill { min-height: 32px; padding: 0 10px; font-size: 11.5px; }
+      .menu-btn { width: 32px; height: 32px; border-radius: 9px; }
+      main {
+        height: auto;
+        min-height: calc(100dvh - 46px - var(--safe-top));
+        overflow: visible;
+        padding: 6px calc(8px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(8px + var(--safe-left));
+        touch-action: pan-y;
+      }
+      .page { height: auto; }
+      .user-layout { display: flex; flex-direction: column; height: auto; gap: 8px; }
+      .camera-slot, .camera-card { height: auto; touch-action: pan-y; }
+      .camera-card { border-radius: 22px; padding: 7px; gap: 7px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-solid); }
+      .video-wrap { flex: none; width: 100%; aspect-ratio: 9 / 16; max-height: 58dvh; min-height: 230px; border-radius: 17px; touch-action: pan-y; }
+      .camera-controls { gap: 6px; }
+      .ctrl-label { display: none; }
+      .ctrl-btn { padding: 0; min-height: 40px; border-radius: 12px; }
+      .ctrl-btn svg { width: 18px; height: 18px; }
+      .conversation-panel { display: flex; flex-direction: column; gap: 8px; }
+      .stage-card { padding: 10px 12px; border-radius: 18px; gap: 6px; }
+      .translation-card { min-height: 0; }
+      .mini-btn { min-height: 28px; padding: 0 9px; font-size: 10.5px; }
+      .hold-meter { padding: 5px 9px 6px; border-radius: 10px; }
+      .hold-word { font-size: 11px; }
+      .sentence-body { padding: 2px 0; gap: 5px; }
+      .translation-text { font-size: clamp(18px, 5vw, 22px); }
+      .word-chip { padding: 4px 9px; font-size: 11px; }
+      .translation-foot { padding-top: 6px; gap: 8px; }
+      .translation-sub { font-size: 11px; }
+      .speak-primary { min-height: 36px; padding: 0 14px; font-size: 12px; }
+      .field { font-size: 16px; }
+      .guide-modal { overflow-y: auto; }
+      .guide-body { grid-template-columns: 1fr; flex: 0 0 auto; overflow-y: visible; }
+      .guide-list { max-height: 160px; }
+      .admin-layout { height: auto; grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 12px; }
+      .admin-side { height: auto; grid-template-rows: auto auto; }
+      .admin-grid { height: auto; }
+      .sample-list { max-height: 320px; }
+
+      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal {
+        width: 100%;
+        max-height: 88dvh;
+        border-radius: 22px 22px 0 0;
+        border-bottom: 0;
+        padding: 18px 18px calc(22px + var(--safe-bottom));
+        transform: translateY(100%);
+        transition: transform 280ms var(--ease-drawer), opacity 180ms var(--ease-out);
+      }
+      .modal-backdrop.show .modal { transform: translateY(0); }
+      .sheet-grabber { display: block; }
+    }
+
+    @media (max-width: 380px) {
+      .oauth-stack { grid-template-columns: 1fr; }
+      .speak-primary { padding: 0 14px; font-size: 12px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+      .modal, .menu-dropdown { transform: none !important; filter: none !important; }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .topbar, .camera-card, .stage-card, .admin-card { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-solid); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Sign<span class="brand-accent">ly</span></div>
+    <div class="top-actions">
+      <button class="nav-pill" id="guideOpen" type="button" aria-label="Open sign guide">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          <path d="M9 7h7M9 11h5"/>
+        </svg>
+        <span>Sign Guide</span>
+      </button>
+      <span class="role-pill" id="rolePill">Admin</span>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-haspopup="menu">
+        <span class="menu-line"></span>
+        <span class="menu-line"></span>
+        <span class="menu-line"></span>
+      </button>
+
+      <div class="menu-dropdown" id="menuDropdown" role="menu" aria-label="App menu">
+        <div class="menu-profile-head">
+          <div class="menu-avatar" id="menuAvatar">G</div>
+          <div class="menu-profile-info">
+            <div class="menu-profile-name" id="menuUserName">Guest</div>
+            <div class="menu-profile-sub" id="menuUserSub">On-device ISL translator</div>
+          </div>
+        </div>
+        <button class="menu-item" id="menuReply" type="button" role="menuitem">
+          <span class="menu-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span>Hearing partner reply</span>
+          </span>
+          <span class="menu-item-badge mono" id="replyLangBadge">en-IN</span>
+        </button>
+        <button class="menu-item" id="menuProfile" type="button" role="menuitem">
+          <span class="menu-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span>Profile</span>
+          </span>
+          <span class="menu-item-badge" id="menuRoleBadge">Guest</span>
+        </button>
+        <button class="menu-item" id="menuLogin" type="button" role="menuitem">
+          <span class="menu-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            <span id="menuLoginLabel">Sign in / Register</span>
+          </span>
+        </button>
+        <button class="menu-item" id="menuSettings" type="button" role="menuitem">
+          <span class="menu-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            <span>Settings</span>
+          </span>
+        </button>
+        <div class="menu-sep"></div>
+        <div class="theme-row">
+          <span class="theme-row-label">App mode</span>
+          <div class="theme-seg" role="group" aria-label="Theme mode">
+            <button type="button" class="seg-btn" id="themeLightBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+              Light
+            </button>
+            <button type="button" class="seg-btn" id="themeDarkBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.2 15.2A8.4 8.4 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"/></svg>
+              Dark
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="translatorPage" class="page active">
+      <div class="user-layout">
+        <div class="camera-slot" id="userCameraSlot">
+          <section class="camera-card" id="sharedCameraCard">
+            <div class="video-wrap">
+              <video id="cameraVideo" autoplay muted playsinline></video>
+              <canvas id="handOverlay" aria-hidden="true"></canvas>
+              <div class="camera-placeholder" id="cameraPlaceholder">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+                <strong id="cameraMessage">Allow camera access</strong>
+                <span id="cameraSub">Video stays on your device. Nothing is recorded unless an admin saves a sample.</span>
+                <button class="primary-btn" id="enableCamera" type="button">Enable camera</button>
+              </div>
+            </div>
+            <div class="camera-controls">
+              <button class="ctrl-btn" id="switchCamera" type="button" title="Switch camera" aria-label="Switch camera">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.4-3"/></svg>
+                <span class="ctrl-label">Flip</span>
+              </button>
+              <button class="ctrl-btn is-playing" id="cameraToggle" type="button" title="Pause or resume camera" aria-label="Pause or resume camera">
+                <svg id="cameraToggleIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                <span class="ctrl-label" id="cameraToggleLabel">Pause</span>
+              </button>
+              <button class="ctrl-btn is-active" id="voiceToggle" type="button" title="Toggle automatic speech" aria-label="Toggle automatic speech">
+                <svg id="voiceIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/></svg>
+                <span class="ctrl-label" id="voiceToggleLabel">Auto-speak</span>
+              </button>
+              <button class="ctrl-btn" id="micToggle" type="button" title="Hearing person speaks" aria-label="Start speech input">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <span class="ctrl-label" id="micToggleLabel">Speak reply</span>
+              </button>
+            </div>
+          </section>
+        </div>
+
+        <div class="conversation-panel">
+          <section class="stage-card translation-card">
+            <div class="stage-head">
+              <span class="stage-label"><i class="stage-dot"></i>SIGNED TO SPEECH</span>
+              <div class="stage-tools">
+                <button class="mini-btn" id="copySentence" type="button" disabled>Copy</button>
+                <button class="mini-btn" id="undoWord" type="button" disabled>Undo</button>
+                <button class="mini-btn" id="clearSentence" type="button" disabled>Clear</button>
+              </div>
+            </div>
+
+            <div class="hold-meter" aria-live="polite">
+              <div class="hold-top">
+                <span class="hold-word" id="holdWord">Ready — show a sign in the camera</span>
+                <span class="hold-score" id="holdScore"></span>
+              </div>
+              <div class="hold-track"><div class="hold-bar" id="holdBar"></div></div>
+            </div>
+
+            <div class="sentence-body">
+              <div class="translation-text" id="sentenceText" aria-live="polite">Start signing</div>
+              <div class="word-chips" id="wordChips" aria-label="Signed words"></div>
+            </div>
+
+            <div class="translation-foot">
+              <span class="translation-sub" id="translationSub">Hold a sign briefly until it locks into the sentence.</span>
+              <button class="speak-primary" id="speakNow" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                <span>Speak</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section id="adminPage" class="page">
+      <div class="admin-layout">
+        <div class="camera-slot" id="adminCameraSlot"></div>
+        <div class="admin-side">
+          <div class="admin-title">
+            <div>
+              <h1>Admin · Sign samples</h1>
+              <p>Record and manage custom sign samples.</p>
+            </div>
+            <div class="admin-actions">
+              <button class="text-btn" id="exportSamples" type="button">Export</button>
+              <button class="text-btn" id="importSamples" type="button">Import</button>
+              <input type="file" id="importFile" accept="application/json,.json" hidden />
+              <button class="text-btn" id="logoutBtn" type="button">Sign out</button>
+            </div>
+          </div>
+          <div class="admin-grid">
+            <section class="admin-card add-card">
+              <h2>Add a sign sample</h2>
+              <p class="desc">Type a word, show the sign in the camera, and record.</p>
+              <div class="admin-formline">
+                <label class="field-label" for="newLabel">Sign / word</label>
+                <input class="field" id="newLabel" maxlength="40" placeholder="Example: Hello" autocomplete="off" />
+                <button class="primary-btn" id="recordBtn" type="button"><span class="record-symbol" aria-hidden="true"></span>Record sample</button>
+              </div>
+              <div class="record-box">
+                <div class="record-indicator" id="recordIndicator"><i class="dot"></i><span id="recordStatus">Ready to record</span></div>
+                <div class="record-tools">
+                  <span class="countdown" id="recordCountdown" aria-live="polite"></span>
+                  <button type="button" class="stop-btn" id="stopCaptureBtn">Stop &amp; save</button>
+                </div>
+              </div>
+              <div class="admin-note" id="recordHelp">3-second countdown, then record for as long as needed. Press Stop &amp; save when finished.</div>
+              <div class="cloud-row">
+                <div class="cloud-pill" id="cloudStatus">Local sample storage · Cloud not connected</div>
+                <button class="sync-cloud-btn" id="syncLocalBtn" type="button">Sync local samples</button>
+              </div>
+            </section>
+            <section class="admin-card samples-card">
+              <h2>Saved samples <span id="sampleCount" class="mono" style="font-size:11px;color:var(--muted);font-weight:500"></span></h2>
+              <p class="desc">Edit, replace, or delete a sample.</p>
+              <div class="sample-list" id="sampleList"><div class="empty-list">No samples yet. Record your first sign.</div></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Hearing Partner Reply Modal -->
+  <div class="modal-backdrop" id="replyModal" role="dialog" aria-modal="true" aria-labelledby="replyTitle">
+    <div class="modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="modal-head">
+        <h2 id="replyTitle">Hearing partner reply</h2>
+        <button type="button" class="icon-close" id="replyClose" aria-label="Close reply dialog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p>Speak or type a message so the signer can read your reply clearly.</p>
+      <div class="reply-actions">
+        <button class="secondary-btn" id="replyMicBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <span id="replyMicLabel">Speak reply</span>
+        </button>
+        <button class="secondary-btn" id="replyTypeToggle" type="button">Type reply</button>
+      </div>
+      <form class="reply-form" id="replyForm" style="margin-top:10px" hidden>
+        <input class="field" id="replyInput" placeholder="Type message for signer…" maxlength="160" autocomplete="off" />
+        <button class="primary-btn" type="submit">Show</button>
+      </form>
+      <div class="heard-box" id="heardLine" style="margin-top:10px" hidden>
+        <div class="heard-text" id="heardText"></div>
+        <button class="mini-btn" id="clearReply" type="button">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign in / Create Account Modal (Google, Apple ID, Email/Admin) -->
+  <div class="modal-backdrop" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <div class="modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <h2 id="loginTitle">Account</h2>
+      <p>Sign in or create a Signly account. Translating works without signing in.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-tab active" id="tabSignIn" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="auth-tab" id="tabSignUp" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <div class="oauth-stack">
+        <button type="button" class="oauth-btn" id="googleLoginBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+          <span>Google</span>
+        </button>
+        <button type="button" class="oauth-btn" id="appleLoginBtn">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/></svg>
+          <span>Apple ID</span>
+        </button>
+      </div>
+      <div class="or-line">or email / admin</div>
+
+      <form class="auth-pane" id="loginForm" novalidate>
+        <label class="field-label" for="adminUser">Email or username</label>
+        <input class="field" id="adminUser" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+        <label class="field-label" for="adminPass">Password</label>
+        <div class="pass-wrap">
+          <input class="field" id="adminPass" type="password" autocomplete="current-password" required />
+          <button type="button" class="pass-eye" id="togglePass" aria-label="Show password" title="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="error" id="loginError" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="loginCancel">Cancel</button>
+          <button type="submit" class="primary-btn" id="loginSubmit">Sign in</button>
+        </div>
+      </form>
+
+      <form class="auth-pane" id="registerForm" hidden novalidate>
+        <label class="field-label" for="regName">Full name</label>
+        <input class="field" id="regName" autocomplete="name" maxlength="50" required />
+        <label class="field-label" for="regEmail">Email</label>
+        <input class="field" id="regEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" required />
+        <label class="field-label" for="regPass">Password (8+ characters)</label>
+        <div class="pass-wrap">
+          <input class="field" id="regPass" type="password" autocomplete="new-password" minlength="8" required />
+          <button type="button" class="pass-eye" id="toggleRegPass" aria-label="Show password" title="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <div class="error" id="regError" role="alert"></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="regCancel">Cancel</button>
+          <button type="submit" class="primary-btn" id="regSubmit">Create account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Profile Modal -->
+  <div class="modal-backdrop" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <h2 id="profileTitle">Profile</h2>
+      <p>Session status and local translator configuration on this device.</p>
+      <div class="profile-summary">
+        <div class="profile-row"><span>Account</span><strong id="profRole">Guest</strong></div>
+        <div class="profile-row"><span>Email</span><strong id="profEmail">—</strong></div>
+        <div class="profile-row"><span>Custom samples</span><strong class="mono" id="profSamples">0</strong></div>
+        <div class="profile-row"><span>Spoken language</span><strong class="mono" id="profLang">en-IN</strong></div>
+        <div class="profile-row"><span>Hardware acceleration</span><strong id="profGpu">Checking…</strong></div>
+        <div class="profile-row"><span>Cloud sync</span><strong id="profCloud">Local only</strong></div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between">
+        <button type="button" class="secondary-btn" id="profileAuthBtn">Sign in</button>
+        <button type="button" class="primary-btn" id="profileClose">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <h2 id="settingsTitle">Settings</h2>
+      <p>Saved locally on this device.</p>
+      <label class="field-label" for="setLang">Spoken language</label>
+      <select class="field" id="setLang">
+        <option value="en-IN">English (India)</option>
+        <option value="hi-IN">हिन्दी (Hindi)</option>
+        <option value="en-US">English (US)</option>
+      </select>
+      <label class="field-label" for="setRate">Speech rate · <span id="rateValue" class="mono">0.92</span></label>
+      <input class="field range" type="range" id="setRate" min="0.6" max="1.3" step="0.05" />
+      <label class="field-label" for="setThreshold">Strictness · <span id="thresholdValue" class="mono">82</span></label>
+      <input class="field range" type="range" id="setThreshold" min="60" max="95" step="1" />
+      <label class="check-row"><input type="checkbox" id="setAutoSpeak" /> Speak sentence automatically</label>
+      <label class="check-row"><input type="checkbox" id="setMirror" /> Mirror camera preview</label>
+      <div class="modal-actions"><button class="secondary-btn" id="settingsClose" type="button">Done</button></div>
+    </div>
+  </div>
+
+  <!-- Edit Sample Modal -->
+  <div class="modal-backdrop" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <h2 id="editTitle">Edit sample</h2>
+      <p>Rename this sample or record a new replacement.</p>
+      <label class="field-label" for="editLabel">Sign / word</label>
+      <input class="field" id="editLabel" maxlength="40" />
+      <div class="modal-actions" style="justify-content:space-between">
+        <button class="secondary-btn" type="button" id="replaceBtn"><span class="record-symbol" aria-hidden="true"></span>Replace</button>
+        <div style="display:flex;gap:8px">
+          <button class="secondary-btn" type="button" id="editCancel">Cancel</button>
+          <button class="primary-btn" type="button" id="saveEdit">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign Guide Modal -->
+  <div class="modal-backdrop" id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+    <div class="modal guide-modal">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="guide-head">
+        <div>
+          <h2 id="guideTitle">INCLUDE Sign Guide</h2>
+          <p id="guideSubtitle">Browse all 262 Indian Sign Language signs with slow-paced animations and step-by-step instructions.</p>
+        </div>
+        <button type="button" class="icon-close" id="guideClose" aria-label="Close sign guide">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="guide-toolbar">
+        <div class="guide-search-wrap">
+          <svg class="guide-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input class="field guide-search" id="guideSearch" type="search" placeholder="Search 262 signs (e.g. Hello, Doctor, Water)…" autocomplete="off" />
+          <button type="button" class="guide-clear" id="guideSearchClear" aria-label="Clear search" hidden>&times;</button>
+        </div>
+        <div class="guide-cats" id="guideCats" role="tablist" aria-label="Sign categories"></div>
+      </div>
+
+      <div class="guide-body">
+        <div class="guide-list-wrap">
+          <div class="guide-list-meta">
+            <span id="guideFilterStatus">Showing all signs</span>
+            <span class="mono" id="guideVisibleCount">0</span>
+          </div>
+          <div class="guide-list" id="guideList"></div>
+        </div>
+
+        <div class="guide-stage">
+          <div class="guide-preview">
+            <div class="guide-preview-head">
+              <span class="guide-word-title" id="guideWordTitle">Select a sign</span>
+              <div class="guide-badges">
+                <span class="guide-badge" id="guideCategory">—</span>
+                <span class="guide-badge accent" id="guideHandBadge">—</span>
+              </div>
+            </div>
+            <div class="guide-canvas-box">
+              <canvas id="guideCanvas" width="380" height="310"></canvas>
+              <span class="guide-phase-pill" id="guidePhasePill">Prepare</span>
+              <div class="guide-legend" aria-hidden="true">
+                <span><i class="legend-dot right"></i>Right</span>
+                <span><i class="legend-dot left"></i>Left</span>
+              </div>
+            </div>
+            <div class="guide-scrub-row">
+              <button type="button" class="guide-play-btn" id="guidePlayBtn" aria-label="Pause animation" title="Play / Pause">
+                <svg id="guidePlayIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+              </button>
+              <input class="field range guide-scrub" id="guideScrub" type="range" min="0" max="100" value="0" aria-label="Animation progress" />
+              <span class="mono" id="guideTimeLabel" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right">0%</span>
+            </div>
+            <div class="guide-controls-row">
+              <div class="speed-seg" role="group" aria-label="Playback speed">
+                <button type="button" class="speed-btn" data-speed="0.4">0.4x Slow</button>
+                <button type="button" class="speed-btn active" data-speed="0.65">0.65x Learn</button>
+                <button type="button" class="speed-btn" data-speed="1">1x</button>
+              </div>
+              <div class="guide-mini-actions">
+                <button type="button" class="mini-btn is-active" id="guideMirrorBtn" title="Mirror guide like selfie camera">Mirror</button>
+                <button type="button" class="mini-btn" id="guideSpeakBtn" title="Speak this word">Speak</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="guide-steps" aria-live="polite">
+            <div class="guide-steps-head">HOW TO SIGN</div>
+            <div class="guide-step active" id="guideStep0">
+              <span class="guide-step-num">1</span>
+              <span id="guideStepText0">Select any sign to view instructions.</span>
+            </div>
+            <div class="guide-step" id="guideStep1">
+              <span class="guide-step-num">2</span>
+              <span id="guideStepText1">Follow the highlighted hand path and speed.</span>
+            </div>
+            <div class="guide-step" id="guideStep2">
+              <span class="guide-step-num">3</span>
+              <span id="guideStepText2">Hold the end pose briefly in front of the camera.</span>
+            </div>
+            <div class="guide-tip" id="guideTip">Tip: Learning pace defaults to 0.65x speed so every finger shape is easy to follow.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js?v=26"></script>
+</body>
+</html>

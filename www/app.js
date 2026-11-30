@@ -1,0 +1,1322 @@
+    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, extractHolisticFrameFeatures, createSignStabilizer, createSentenceStore } from './lib/core.js';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr } from './lib/gpu.js';
+
+    // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
+    let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
+
+    const $ = (id) => document.getElementById(id);
+    const SETTINGS_KEY = 'signbridge.settings.v1';
+    const USE_TRAINED_MODEL = true;
+    const HOLD_LOCK_MS = 350;
+    const DEFAULT_SETTINGS = { lang:'en-IN', rate:0.92, threshold:0.82, autoSpeak:true, mirror:true };
+    let role = 'User', cameraStream = null, facingMode = 'user', handLandmarker = null, poseLandmarker = null;
+    let trackerReady = false, handGpuActive = false, poseGpuActive = false, gpuRenderer = '', gpuFallbackReason = '', lastPredictionAt = 0, lastNoHandUiAt = 0, cameraSessionId = 0;
+    const detectorCanvas=document.createElement('canvas'); const detectorContext=detectorCanvas.getContext('2d',{alpha:false,desynchronized:true});
+    const overlay=$('handOverlay');
+    const overlayCtx=overlay?(overlay.getContext('2d',{desynchronized:true})||overlay.getContext('2d')):null;
+    let cameraOn = false, muted = false, detectorCallback = null, fallbackRaf = null, lastVideoTime = -1, lastDetectAt = 0, lastDetectMs = 0, lastMpTimestamp = 0, lastPoseMpTimestamp = 0, posePending = false, smoothedPoints = [null,null], smoothedPose = null, poseTick = 0;
+    const isMobileDevice = () => window.matchMedia('(max-width: 760px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isMirrored = () => settings.mirror && facingMode === 'user';
+    let samples = [], isRecording = false, isCountdown = false, captureFrames = [], countdownInterval = null, activeCapture = null, captureStartedAt = 0;
+    let editId = null, pendingPrediction = '', pendingSince = 0, lastSpoken = '', lastSpokenAt = 0;
+    let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, holisticWindow = [], lastHolisticSampleAt = 0, signStabilizer = createSignStabilizer(), latestModelFrame = null;
+    let guideData = null, guideCategories = ['All'], activeGuideCategory = 'All', activeGuideKey = '', guidePlaying = true, guideSpeed = 0.65, guideMirror = true, guideProgress = 0, guideLoopPauseUntil = 0, guideLastTick = 0, guideRaf = null;
+    // /api/samples is the shared library (Cloudflare D1). Local IndexedDB is the offline cache.
+    let apiReady = false, isAuthenticated = false, currentUser = null, oauthProviders = { google: false, apple: false };
+    let sentence = createSentenceStore({ cooldownMs: 450 });
+    let settings = loadSettings();
+    let recognition = null, toastTimer = null;
+
+    function loadSettings(){
+      try{ return {...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY)||'{}')}; }
+      catch{ return {...DEFAULT_SETTINGS}; }
+    }
+    function saveSettings(){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); applySettings(); }
+    function syncVoiceUi(){
+      const active=settings.autoSpeak && !muted;
+      const btn=$('voiceToggle'), icon=$('voiceIcon');
+      btn.classList.toggle('is-active',active);
+      btn.classList.toggle('is-muted',!active);
+      $('voiceToggleLabel').textContent=active?'Auto-speak':'Muted';
+      if(icon){
+        icon.innerHTML=active
+          ?'<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/>'
+          :'<path d="M11 5 6 9H3v6h3l5 4z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+      }
+    }
+    function syncCameraUi(){
+      const toggle=$('cameraToggle'), icon=$('cameraToggleIcon'), flip=$('switchCamera');
+      if(toggle){
+        toggle.classList.toggle('is-playing',cameraOn);
+        toggle.classList.toggle('is-paused',!cameraOn);
+        $('cameraToggleLabel').textContent=cameraOn?'Pause':'Start';
+      }
+      if(icon){
+        icon.innerHTML=cameraOn
+          ?'<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'
+          :'<polygon points="7 4 19 12 7 20 7 4" fill="currentColor" stroke="none"/>';
+      }
+      if(flip) flip.classList.toggle('is-flipped',facingMode==='environment');
+    }
+    function applySettings(){
+      const video=$('cameraVideo');
+      if(video) video.style.transform=isMirrored()?'scaleX(-1)':'none';
+      $('setLang').value=settings.lang; $('setRate').value=settings.rate; $('setThreshold').value=Math.round(settings.threshold*100);
+      $('rateValue').textContent=settings.rate.toFixed(2); $('thresholdValue').textContent=Math.round(settings.threshold*100);
+      $('setAutoSpeak').checked=settings.autoSpeak; $('setMirror').checked=settings.mirror;
+      $('replyLangBadge').textContent=settings.lang;
+      $('profLang').textContent=settings.lang;
+      syncVoiceUi();
+    }
+
+    function openLocalDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open('SignBridgeLocal',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('samples'))req.result.createObjectStore('samples');};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+    async function loadSamples(){try{const db=await openLocalDb();const value=await new Promise((resolve,reject)=>{const r=db.transaction('samples').objectStore('samples').get('all');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();if(Array.isArray(value))return value;}catch(e){}try{const old=JSON.parse(localStorage.getItem('signbridge.samples.v1')||'[]');return Array.isArray(old)?old:[];}catch{return [];}}
+    async function saveSamples(){try{const db=await openLocalDb();await new Promise((resolve,reject)=>{const tx=db.transaction('samples','readwrite');tx.objectStore('samples').put(samples,'all');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(e){console.warn('Local sample cache save failed',e);toast('Local storage is full. Try a shorter recording.');}}
+    function toast(message){
+      const t=$('toast'); t.textContent=message; t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer=setTimeout(()=>{ if(!document.hidden) t.classList.remove('show'); },2400);
+    }
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&$('toast').classList.contains('show')){ clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1800); } });
+
+    function haptic(ms=10){ try{ if(navigator.userActivation?.hasBeenActive!==false) navigator.vibrate?.(ms); }catch{} }
+    function syncProfileUi(){
+      const isAdminRole = role==='Admin';
+      const displayName = currentUser?.name || (isAdminRole ? 'Admin' : 'Guest');
+      const displayEmail = currentUser?.email || '';
+      $('menuAvatar').textContent=displayName.slice(0,1).toUpperCase();
+      $('menuUserName').textContent=displayName;
+      $('menuUserSub').textContent=displayEmail || (isAdminRole?'Manage & sync sign samples':'On-device ISL translator');
+      $('menuRoleBadge').textContent=isAdminRole?'Admin':(currentUser?'Signed in':'Guest');
+      $('menuLoginLabel').textContent=(isAuthenticated||isAdminRole)?'Sign out':'Sign in / Register';
+      $('profRole').textContent=isAdminRole?`${displayName} (Admin)`:displayName;
+      $('profEmail').textContent=displayEmail || '—';
+      $('profSamples').textContent=String(samples.length);
+      $('profCloud').textContent=apiReady?'Connected':'Local only';
+      const profGpu=$('profGpu');
+      if(profGpu){
+        if(!trackerReady) profGpu.textContent='Initializing…';
+        else if(handGpuActive) profGpu.textContent=gpuRenderer?`GPU (WebGL2 · ${gpuRenderer})`:'GPU (WebGL2)';
+        else profGpu.textContent=gpuFallbackReason?`CPU (${gpuFallbackReason})`:'CPU (WASM fallback)';
+      }
+      $('profileAuthBtn').textContent=(isAuthenticated||isAdminRole)?'Sign out':'Sign in';
+    }
+    function setRole(next){
+      role=next;
+      $('rolePill').textContent=next;
+      document.body.classList.toggle('admin-mode',next==='Admin');
+      syncProfileUi();
+    }
+    function showPage(which){ $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
+    function showCameraError(title,sub){ $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent=title; $('cameraSub').textContent=sub; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Off'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
+
+    function updateHoldBar(word='',score='',progress=0,locking=false){
+      const hw=$('holdWord');
+      hw.textContent=word||'Ready — show a sign in the camera';
+      hw.classList.toggle('locking',locking);
+      $('holdScore').textContent=score;
+      $('holdBar').style.transform=`scaleX(${Math.max(0,Math.min(1,progress))})`;
+    }
+
+    async function startCamera(){
+      cameraSessionId++;
+      try{
+        if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback);if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf);detectorCallback=null;fallbackRaf=null;cameraOn=false;
+        if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop());
+        const mobile=isMobileDevice();
+        const baseConstraints={
+          width:{ideal:mobile?640:1280},
+          height:{ideal:mobile?480:720},
+          frameRate:{ideal:30,max:mobile?30:60}
+        };
+        try{
+          cameraStream=await navigator.mediaDevices.getUserMedia({video:{...baseConstraints,facingMode:{exact:facingMode}},audio:false});
+        }catch{
+          cameraStream=await navigator.mediaDevices.getUserMedia({video:{...baseConstraints,facingMode},audio:false});
+        }
+        const trackFacing=cameraStream.getVideoTracks()[0]?.getSettings?.().facingMode;
+        if(trackFacing==='environment'||trackFacing==='user') facingMode=trackFacing;
+        const video=$('cameraVideo');
+        video.style.transform=isMirrored()?'scaleX(-1)':'none';
+        video.srcObject=cameraStream; await video.play(); cameraOn=true;
+        $('cameraPlaceholder').style.display='none'; $('cameraStatus')&&($('cameraStatus').textContent='Live'); $('cameraDot')?.classList.add('live'); syncCameraUi();
+        updateHoldBar('Ready — show a sign in the camera','',0,false);
+        startDetection();
+      }catch(err){ showCameraError(err.name==='NotAllowedError'?'Camera permission needed':'Camera not available', 'Allow camera access in your browser, then try again.'); }
+    }
+    function stopCamera(){ cameraSessionId++; drawHand(null); cameraOn=false; if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback); if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf); detectorCallback=null;fallbackRaf=null; if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; $('cameraVideo').srcObject=null; $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent='Camera paused'; $('cameraSub').textContent='Turn the camera back on to translate signs.'; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Paused'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
+
+    async function initHands(){
+      try{
+        ({FilesetResolver,HandLandmarker,PoseLandmarker}=await import('./vendor/mediapipe/vision_bundle.mjs'));
+        const wasmRoot=new URL('./vendor/mediapipe/wasm',import.meta.url).href;
+        const handAsset=new URL('./vendor/hand_landmarker.task',import.meta.url).href;
+        const poseAsset=new URL('./vendor/pose_landmarker_lite.task',import.meta.url).href;
+        const vision=await FilesetResolver.forVisionTasks(wasmRoot);
+        const handCommon={runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.4};
+        const handGpu=probeWebGL2Gpu();
+        gpuRenderer=handGpu.renderer||'';
+        let handSwapPromise=null;
+        const swapHandLandmarker=async(useGpu)=>{
+          const next=useGpu
+            ? await HandLandmarker.createFromOptions(vision,{...handCommon,canvas:handGpu.canvas,baseOptions:{modelAssetPath:handAsset,delegate:'GPU'}})
+            : await HandLandmarker.createFromOptions(vision,{...handCommon,baseOptions:{modelAssetPath:handAsset}});
+          const prev=handLandmarker;
+          handLandmarker=next;
+          handGpuActive=useGpu;
+          if(prev && prev!==next) try{ prev.close(); }catch{}
+        };
+        if(handGpu.supported){
+          try{
+            await swapHandLandmarker(true);
+            gpuFallbackReason='';
+            handGpu.canvas.addEventListener?.('webglcontextlost',(e)=>{
+              e.preventDefault();
+              handGpuActive=false;
+              gpuFallbackReason='WebGL context lost';
+              syncProfileUi();
+              if(!handSwapPromise){
+                handSwapPromise=swapHandLandmarker(false).catch(err=>console.warn('CPU hand fallback failed',err)).finally(()=>{ handSwapPromise=null; });
+              }
+            });
+            handGpu.canvas.addEventListener?.('webglcontextrestored',()=>{
+              if(!handSwapPromise){
+                handSwapPromise=swapHandLandmarker(true)
+                  .then(()=>{ gpuFallbackReason=''; syncProfileUi(); })
+                  .catch(err=>console.warn('GPU hand restore failed',err))
+                  .finally(()=>{ handSwapPromise=null; });
+              }
+            });
+          }catch(gpuError){
+            gpuFallbackReason='GPU delegate init failed';
+            console.warn('Hand GPU delegate unavailable; using CPU.',gpuError);
+            await swapHandLandmarker(false);
+          }
+        }else{
+          gpuFallbackReason=handGpu.reason||'WebGL2 unsupported';
+          console.warn('Hand WebGL2 GPU preflight failed:',gpuFallbackReason);
+          await swapHandLandmarker(false);
+        }
+        trackerReady=true;
+        syncProfileUi();
+        // Load pose tracker in the background so two-hand tracking starts immediately
+        if(PoseLandmarker){
+          const poseCommon={runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45,minTrackingConfidence:.45};
+          const poseGpu=probeWebGL2Gpu();
+          let poseSwapPromise=null;
+          const swapPoseLandmarker=async(useGpu)=>{
+            const next=useGpu
+              ? await PoseLandmarker.createFromOptions(vision,{...poseCommon,canvas:poseGpu.canvas,baseOptions:{modelAssetPath:poseAsset,delegate:'GPU'}})
+              : await PoseLandmarker.createFromOptions(vision,{...poseCommon,baseOptions:{modelAssetPath:poseAsset}});
+            const prev=poseLandmarker;
+            poseLandmarker=next;
+            poseGpuActive=useGpu;
+            if(prev && prev!==next) try{ prev.close(); }catch{}
+          };
+          const startPose=poseGpu.supported
+            ? swapPoseLandmarker(true)
+                .then(()=>{
+                  poseGpu.canvas.addEventListener?.('webglcontextlost',(e)=>{
+                    e.preventDefault();
+                    poseGpuActive=false;
+                    if(!poseSwapPromise){
+                      poseSwapPromise=swapPoseLandmarker(false).catch(()=>{}).finally(()=>{ poseSwapPromise=null; });
+                    }
+                  });
+                  poseGpu.canvas.addEventListener?.('webglcontextrestored',()=>{
+                    if(!poseSwapPromise){
+                      poseSwapPromise=swapPoseLandmarker(true).catch(()=>{}).finally(()=>{ poseSwapPromise=null; });
+                    }
+                  });
+                })
+                .catch(()=>swapPoseLandmarker(false))
+            : swapPoseLandmarker(false);
+          startPose.catch(poseErr=>console.warn('Pose tracker unavailable; running hand-only fallback.',poseErr));
+        }
+      }catch(error){
+        console.error(error);
+        toast('Hand tracking unavailable · Reload the page.');
+      }
+    }
+    function updateModelHint(){}
+    function initInferenceWorker(modelJson,modelBin){
+      if(typeof Worker==='undefined') return false;
+      try{
+        const worker=new Worker('./lib/inference-worker.js',{type:'module'});
+        worker.addEventListener('message',(event)=>{
+          const msg=event.data;
+          if(!msg) return;
+          if(msg.type==='ready'){
+            if(msg.ok){ wordModelReady=true; inferenceWorker=worker; }
+            else { worker.terminate(); }
+            return;
+          }
+          if(msg.type==='result'){
+            if(msg.id!==inferenceReqId) return;
+            inferenceBusy=false;
+            if(!cameraOn||isRecording||isCountdown||!holisticWindow.length) return;
+            handleSequencePrediction(msg.pred,performance.now());
+          }
+        });
+        worker.addEventListener('error',()=>{
+          inferenceBusy=false;
+          if(inferenceWorker===worker) inferenceWorker=null;
+          worker.terminate();
+        });
+        const binCopy=modelBin.slice(0);
+        worker.postMessage({type:'init',modelJson,modelBin:binCopy},[binCopy]);
+        return true;
+      }catch{
+        return false;
+      }
+    }
+    async function initTrainedAssets(){
+      try{
+        const tasks=[
+          fetch('./lib/signs.json').then(r=>r.ok?r.json():null).catch(()=>null),
+          USE_TRAINED_MODEL ? fetch('./lib/model.json').then(r=>r.ok?r.json():null).catch(()=>null) : Promise.resolve(null),
+          USE_TRAINED_MODEL ? fetch('./lib/model.bin').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null) : Promise.resolve(null),
+        ];
+        const [signsJson,modelJson,modelBin]=await Promise.all(tasks);
+        if(signsJson?.signs) initSignGuide(signsJson);
+        if(USE_TRAINED_MODEL && modelJson && modelBin){
+          wordModel=prepareSequenceModel(modelJson,modelBin);
+          wordModelReady=Boolean(wordModel);
+          if(wordModel) initInferenceWorker(modelJson,modelBin);
+          updateModelHint();
+        }
+      }catch(e){
+        console.warn('Could not load trained model/guide assets',e);
+      }
+    }
+    function speak(text,{cancel=true}={}){
+      if(!text||!('speechSynthesis'in window)) return;
+      if(cancel) speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(text);u.lang=settings.lang;u.rate=settings.rate;
+      u.onstart=()=>$('speakNow').classList.add('speaking');
+      u.onend=u.onerror=()=>$('speakNow').classList.remove('speaking');
+      speechSynthesis.speak(u);
+    }
+    function renderSentence(){
+      const st=$('sentenceText'), chips=$('wordChips');
+      const hasWords=sentence.words.length>0;
+      st.textContent=sentence.text||'Start signing';
+      st.classList.toggle('filled',hasWords);
+      $('copySentence').disabled=!hasWords;
+      $('undoWord').disabled=!hasWords;
+      $('clearSentence').disabled=!hasWords;
+      chips.innerHTML='';
+      sentence.words.forEach(w=>{
+        const btn=document.createElement('button');
+        btn.type='button'; btn.className='word-chip'; btn.textContent=w;
+        btn.title=`Speak "${w}"`;
+        btn.addEventListener('click',()=>{ if(!muted) speak(w); haptic(8); });
+        chips.append(btn);
+      });
+    }
+    function speakSentence(){
+      if(sentence.text){ speak(sentence.text); haptic(10); }
+      else toast('Sign something first.');
+    }
+    let pendingSpeak=null;
+    function scheduleSentenceSpeech(){
+      if(!settings.autoSpeak||muted) return;
+      clearTimeout(pendingSpeak);
+      pendingSpeak=setTimeout(()=>{ if(sentence.text) speak(sentence.text); },1200);
+    }
+    function addWord(label){
+      if(!sentence.add(label)) return false;
+      renderSentence(); scheduleSentenceSpeech(); haptic(14);
+      const text=$('sentenceText');
+      text.classList.remove('pop'); void text.offsetWidth; text.classList.add('pop');
+      return true;
+    }
+    function updateTranslation(label,quality){
+      const now=Date.now();
+      if(label!==pendingPrediction){
+        pendingPrediction=label;pendingSince=now;
+        updateHoldBar(`Holding "${label}"…`,`${quality}%`,0.08,true);
+        return;
+      }
+      const elapsed=now-pendingSince;
+      const progress=Math.min(1,elapsed/HOLD_LOCK_MS);
+      if(elapsed<HOLD_LOCK_MS){
+        updateHoldBar(`Holding "${label}"…`,`${quality}%`,progress,true);
+        return;
+      }
+      updateHoldBar(`Matched "${label}"`,`${quality}%`,1,false);
+      if(label!==lastSpoken || now-lastSpokenAt>4500){
+        $('translationSub').textContent=`Locked "${label}" · ${quality}% confidence`;
+        addWord(label);
+        lastSpoken=label; lastSpokenAt=now;
+      }
+    }
+    const HAND_LINKS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+    function drawHand(hands){
+      const ctx=overlayCtx||overlay?.getContext('2d');
+      if(!ctx)return;
+      const w=overlay.clientWidth,h=overlay.clientHeight,dpr=getOverlayDpr(window.devicePixelRatio||1,isMobileDevice());
+      if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr);}
+      ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);if(!hands||!hands.some(Boolean))return;
+      const video=$('cameraVideo'),vw=video.videoWidth||16,vh=video.videoHeight||9;
+      const scale=Math.max(w/vw,h/vh),dw=vw*scale,dh=vh*scale,ox=(w-dw)/2,oy=(h-dh)/2;
+      const mirrored=isMirrored();
+      const px=x=>ox+(mirrored?1-x:x)*dw,py=y=>oy+y*dh;
+      hands.forEach((points,handIndex)=>{if(!points)return;
+        ctx.lineWidth=1.6;ctx.strokeStyle=handIndex===0?'rgba(255,255,255,0.84)':'rgba(147,197,253,0.84)';ctx.lineCap='round';ctx.lineJoin='round';
+        ctx.beginPath();
+        for(const [a,b] of HAND_LINKS){ctx.moveTo(px(points[a].x),py(points[a].y));ctx.lineTo(px(points[b].x),py(points[b].y));}
+        ctx.stroke();
+        ctx.fillStyle=handIndex===0?'#ffffff':'#93c5fd';
+        ctx.beginPath();
+        for(const pt of points){const x=px(pt.x),y=py(pt.y);ctx.moveTo(x+2.2,y);ctx.arc(x,y,2.2,0,Math.PI*2);}
+        ctx.fill();
+      });
+    }
+    function displayLabel(label){
+      return wordModel?.displayNames?.[label] || guideData?.signs?.[label]?.display || String(label||'').replace(/_/g,' ');
+    }
+    function stabilizerOverrides(){
+      const s=Math.max(0.6,Math.min(0.95,settings.threshold||0.82));
+      return {
+        minConfidence: 0.28 + (s - 0.60) * 0.95,
+        minMargin: 0.08 + (s - 0.60) * 0.40,
+        maxEntropy: 2.85 - (s - 0.60) * 2.5,
+        lockMs: Math.round(280 + (s - 0.60) * 450),
+      };
+    }
+    function assignHandsAnatomical(rawHands,classes,pose,aspect){
+      const next=[null,null];
+      if(!rawHands.length) return next;
+      const smoothSlot=(slot,raw)=>{
+        const previous=smoothedPoints[slot];
+        next[slot]=previous?raw.map((p,j)=>({x:previous[j].x*.16+p.x*.84,y:previous[j].y*.16+p.y*.84,z:previous[j].z*.16+p.z*.84})):raw.map(p=>({...p}));
+      };
+      const hasPoseWrists=pose&&pose.length>=17&&Number.isFinite(pose[15]?.x)&&Number.isFinite(pose[16]?.x);
+      if(hasPoseWrists){
+        const d2=(h,pi)=>Math.hypot((h[0].x-pose[pi].x)*aspect,h[0].y-pose[pi].y);
+        if(rawHands.length===1){
+          const dL=d2(rawHands[0],15), dR=d2(rawHands[0],16);
+          if(Math.min(dL,dR)<0.38){
+            smoothSlot(dL<=dR?0:1,rawHands[0]);
+            return next;
+          }
+        }else{
+          const h0=rawHands[0],h1=rawHands[1];
+          const cost01=d2(h0,15)+d2(h1,16);
+          const cost10=d2(h0,16)+d2(h1,15);
+          if(Math.min(cost01,cost10)<0.75){
+            if(cost01<=cost10){ smoothSlot(0,h0); smoothSlot(1,h1); }
+            else { smoothSlot(0,h1); smoothSlot(1,h0); }
+            return next;
+          }
+        }
+      }
+      // Unmirrored canvas -> MediaPipe HandLandmarker swaps Left/Right vs anatomical signer slots
+      rawHands.slice(0,2).forEach((raw,i)=>{
+        const category=classes[i]?.[0]?.categoryName||classes[i]?.[0]?.displayName||classes[i]?.[0]?.category_name||'';
+        let slot=/right/i.test(category)?0:/left/i.test(category)?1:(i===0?1:0);
+        if(next[slot]!==null) slot=slot===0?1:0;
+        smoothSlot(slot,raw);
+      });
+      return next;
+    }
+    function handleSequencePrediction(pred,now){
+      if(!wordModel) return;
+      const stab=pred?signStabilizer.step(pred.probs,wordModel.labels,wordModel.backgroundLabel,now,stabilizerOverrides()):{state:'uncertain',quality:0,progress:0};
+      if(stab.state==='transition'){
+        updateHoldBar('Transitioning between signs…','',0,false);
+      }else if(stab.state==='holding'){
+        updateHoldBar(`Holding "${displayLabel(stab.label)}"…`,`${stab.quality}%`,stab.progress,true);
+      }else if(stab.state==='locked'){
+        const shown=displayLabel(stab.label);
+        updateHoldBar(`Matched "${shown}"`,`${stab.quality}%`,1,false);
+        if(stab.commit){
+          $('translationSub').textContent=`Locked "${shown}" · ${stab.quality}% confidence`;
+          addWord(shown);
+        }
+      }else{
+        const hint=stab.label?`${displayLabel(stab.label)} · ${stab.quality}%`:'Keep signing clearly';
+        updateHoldBar('Hands detected — keep signing',stab.label?`${stab.quality}%`:'',0,false);
+        $('translationSub').textContent=hint;
+      }
+    }
+    function updateSmoothedPose(poseLandmarks,hasHands){
+      if(poseLandmarks?.length){
+        const rawP=poseLandmarks[0];
+        smoothedPose=smoothedPose?rawP.map((p,j)=>({x:smoothedPose[j].x*.25+p.x*.75,y:smoothedPose[j].y*.25+p.y*.75,z:smoothedPose[j].z*.25+p.z*.75})):rawP.map(p=>({...p}));
+      }else if(!hasHands){
+        smoothedPose=null;
+      }
+    }
+    function applyLandmarkResult(rawHands,classes,poseLandmarks,aspect,now){
+      if(!cameraOn)return;
+      updateSmoothedPose(poseLandmarks,rawHands.length>0);
+      smoothedPoints=assignHandsAnatomical(rawHands,classes,smoothedPose,aspect);
+      drawHand(smoothedPoints);
+      const features=normalizeLandmarks(smoothedPoints);
+      latestModelFrame=features?features.concat(handPositions(smoothedPoints)):null;
+      const holisticFeat=extractHolisticFrameFeatures(smoothedPoints,smoothedPose,aspect);
+      if(holisticFeat&&now-lastHolisticSampleAt>=62){
+        lastHolisticSampleAt=now;
+        holisticWindow.push(holisticFeat);
+        if(holisticWindow.length>32) holisticWindow.shift();
+      }
+      if(isRecording&&features){
+        captureFrames.push(features);
+        const elapsed=((performance.now()-captureStartedAt)/1000).toFixed(1);
+        $('recordStatus').textContent=`Recording · ${elapsed}s · ${captureFrames.length} frames`;
+      }
+      if(now-lastPredictionAt>=95){
+        lastPredictionAt=now;
+        if(features&&!isRecording&&!isCountdown){
+          const customFound=samples.length?predict(samples,features,settings.threshold):null;
+          if(customFound&&(!wordModel||customFound.quality>=52)){
+            updateTranslation(customFound.label.replace(/_/g,' '),customFound.quality);
+          }else if(USE_TRAINED_MODEL&&wordModel&&holisticWindow.length>=14){
+            if(inferenceWorker&&wordModelReady){
+              if(!inferenceBusy){
+                inferenceBusy=true;
+                inferenceWorker.postMessage({type:'predict',id:++inferenceReqId,frames:holisticWindow});
+              }
+            }else{
+              const pred=predictSequenceModel(wordModel,holisticWindow,{returnProbs:true});
+              handleSequencePrediction(pred,now);
+            }
+          }else{
+            pendingPrediction='';
+            updateHoldBar('Hands detected — keep signing','',0,false);
+            $('translationSub').textContent=wordModel?'Keep signing clearly…':(samples.length?'Keep signing clearly':'Loading sign model…');
+          }
+        }else if(!features&&!isRecording&&!isCountdown){
+          holisticWindow.length=0;signStabilizer.reset();pendingPrediction='';
+          updateHoldBar('Ready — show a sign in the camera','',0,false);
+          $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
+        }
+      }
+    }
+    function detectorSize(video){
+      const maxDim=isMobileDevice()?384:640;
+      const vw=video.videoWidth||640,vh=video.videoHeight||480,scale=Math.min(1,maxDim/Math.max(vw,vh));
+      return {width:Math.max(1,Math.round(vw*scale)),height:Math.max(1,Math.round(vh*scale))};
+    }
+    function processVideoFrame(now,metadata){
+      const video=$('cameraVideo');
+      if(!cameraOn||!trackerReady||video.readyState<2||!video.videoWidth)return;
+      const videoTime=metadata?.mediaTime??video.currentTime;
+      if(videoTime===lastVideoTime)return;
+      const minInterval=lastDetectMs>28?Math.min(72,Math.round(lastDetectMs*1.2)):33;
+      if(now-lastDetectAt<minInterval)return;
+      lastVideoTime=videoTime;lastDetectAt=now;
+      const t0=performance.now();
+      const mobile=isMobileDevice();
+      try{
+        let cpuSource=null;
+        const ensureScaledCanvas=()=>{
+          if(cpuSource) return cpuSource;
+          const size=detectorSize(video);
+          if(detectorCanvas.width!==size.width||detectorCanvas.height!==size.height){detectorCanvas.width=size.width;detectorCanvas.height=size.height;}
+          detectorContext.drawImage(video,0,0,size.width,size.height);
+          cpuSource=detectorCanvas;
+          return cpuSource;
+        };
+        const ts=Math.max(lastMpTimestamp+1,Math.round(performance.now()));
+        lastMpTimestamp=ts;
+        const downscaleGpu=shouldDownscaleForGpu(video,mobile);
+        const handSrc=(handGpuActive&&!downscaleGpu)?video:ensureScaledCanvas();
+        const result=handLandmarker.detectForVideo(handSrc,ts);
+        poseTick++;
+        const poseEvery=mobile||lastDetectMs>24?5:2;
+        const wantPose=Boolean(poseLandmarker&&(poseTick%poseEvery===1||(result.landmarks?.length&&!smoothedPose)));
+        let poseRes=null;
+        if(wantPose&&!mobile){
+          const poseTs=Math.max(lastPoseMpTimestamp+1,ts);
+          lastPoseMpTimestamp=poseTs;
+          try{ poseRes=poseLandmarker.detectForVideo((poseGpuActive&&!downscaleGpu)?video:ensureScaledCanvas(),poseTs); }catch{}
+        }
+        applyLandmarkResult(result.landmarks||[],result.handedness||[],poseRes?.landmarks||null,video.videoWidth/video.videoHeight,now);
+        if(wantPose&&mobile&&!posePending){
+          posePending=true;
+          const session=cameraSessionId;
+          setTimeout(()=>{
+            posePending=false;
+            if(!cameraOn||session!==cameraSessionId||!poseLandmarker||video.readyState<2)return;
+            try{
+              const poseTs=Math.max(lastPoseMpTimestamp+1,Math.round(performance.now()));
+              lastPoseMpTimestamp=poseTs;
+              const src=(poseGpuActive&&!shouldDownscaleForGpu(video,true))?video:ensureScaledCanvas();
+              const asyncPose=poseLandmarker.detectForVideo(src,poseTs);
+              updateSmoothedPose(asyncPose?.landmarks||null,Boolean(result.landmarks?.length));
+            }catch{}
+          },0);
+        }
+      }catch(err){ console.warn('Detection frame skipped',err); }
+      finally{ lastDetectMs=performance.now()-t0; }
+    }
+    function startDetection(){
+      drawHand(null);const video=$('cameraVideo');lastVideoTime=-1;lastDetectAt=0;lastPredictionAt=0;lastHolisticSampleAt=0;posePending=false;inferenceBusy=false;inferenceReqId++;smoothedPoints=[null,null];smoothedPose=null;holisticWindow.length=0;signStabilizer.reset();
+      const loop=(now,metadata)=>{if(!cameraOn)return;processVideoFrame(now,metadata);if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));};
+      if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));
+    }
+
+    function renderSamples(){
+      $('sampleCount').textContent=`(${samples.length})`;
+      syncProfileUi();
+      if(!samples.length){$('sampleList').innerHTML='<div class="empty-list">No samples yet. Record your first sign.</div>';return;}
+      $('sampleList').innerHTML=samples.map(s=>`<div class="sample-row"><div style="min-width:0"><div class="sample-name">${escapeHtml(s.label)}</div><div class="sample-meta">${(s.frames||[]).length.toLocaleString()} frames · ${new Date(s.updatedAt).toLocaleDateString()}</div></div><div class="sample-actions"><button class="small-btn" data-edit="${s.id}">Edit</button><button class="danger-btn" data-delete="${s.id}">Delete</button></div></div>`).join('');
+      $('sampleList').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openEdit(b.dataset.edit)));
+      $('sampleList').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>deleteSample(b.dataset.delete)));
+    }
+    function escapeHtml(s){return String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+    function openEdit(id){const s=samples.find(x=>x.id===id);if(!s)return;editId=id;$('editLabel').value=s.label;openModal($('editModal'));}
+    async function deleteSample(id){
+      const s=samples.find(x=>x.id===id);if(!s)return;if(!confirm(`Delete the sample “${s.label}”?`))return;
+      if(apiReady&&isAuthenticated){
+        try{await apiFetch(`./api/samples?id=${encodeURIComponent(id)}`,{method:'DELETE'});}
+        catch(e){console.error(e);toast('Shared library delete failed. Local copy was kept.');return;}
+      }
+      samples=samples.filter(x=>x.id!==id);await saveSamples();renderSamples();toast('Sample deleted');
+    }
+    function beginCapture(replace=false){
+      if(!cameraOn){toast('Turn on the camera before recording.');return;}
+      if(!trackerReady){toast('Hand detection is still loading.');return;}
+      if(isRecording||isCountdown)return;
+      const label=replace?$('editLabel').value.trim():$('newLabel').value.trim();
+      if(!label){toast('Enter a sign or word first.');(replace?$('editLabel'):$('newLabel')).focus();return;}
+      activeCapture={label,replace,id:replace?editId:null};captureFrames=[];isCountdown=true;let count=3;
+      $('recordBtn').disabled=true;$('recordIndicator').classList.add('recording');$('recordCountdown').textContent=String(count);$('recordStatus').textContent='Get ready…';$('recordHelp').textContent='Recording starts after the countdown. Stop whenever you are finished.';
+      $('stopCaptureBtn').classList.add('show');$('stopCaptureBtn').textContent='Cancel';
+      if(replace) closeModal($('editModal'));
+      countdownInterval=setInterval(()=>{count--;if(count>0){$('recordCountdown').textContent=String(count);}else{clearInterval(countdownInterval);countdownInterval=null;isCountdown=false;isRecording=true;captureStartedAt=performance.now();$('recordCountdown').textContent='REC';$('recordStatus').textContent='Recording · 0.0s · 0 frames';$('stopCaptureBtn').textContent='Stop & save';}},1000);
+    }
+    async function finishCapture(save=true){
+      if(countdownInterval){clearInterval(countdownInterval);countdownInterval=null;}
+      const wasRecording=isRecording;isRecording=false;isCountdown=false;
+      $('recordBtn').disabled=false;$('recordIndicator').classList.remove('recording');$('recordCountdown').textContent='';$('stopCaptureBtn').classList.remove('show');$('recordStatus').textContent='Ready to record';$('recordHelp').textContent='3-second countdown, then record for as long as needed. Press Stop & save when finished.';
+      if(!save||!wasRecording){captureFrames=[];activeCapture=null;toast('Recording cancelled');return;}
+      if(captureFrames.length<8){captureFrames=[];activeCapture=null;toast('Not enough hand frames. Keep your hand visible and try again.');return;}
+      const payload={id:activeCapture.id|| (crypto.randomUUID?crypto.randomUUID():String(Date.now())),label:activeCapture.label,frames:captureFrames,updatedAt:Date.now()};
+      const existingIndex=samples.findIndex(x=>x.id===payload.id);if(existingIndex>=0)samples[existingIndex]=payload;else samples.push(payload);
+      await saveSamples();renderSamples();$('newLabel').value='';
+      if(apiReady&&isAuthenticated){try{await uploadCloudSample(payload);setCloudStatus('Shared library · saved online','ready');}catch(e){console.error(e);setCloudStatus('Shared library failed · saved on this device','error');toast('Saved on this device; the shared library upload failed.');activeCapture=null;captureFrames=[];return;}}
+      toast('Sample saved');activeCapture=null;captureFrames=[];
+    }
+    function setCloudStatus(text,state){
+      $('cloudStatus').textContent=text;
+      $('cloudStatus').className='cloud-pill'+(state?' '+state:'');
+    }
+    async function apiFetch(path,options={}){
+      const res=await fetch(path,{credentials:'same-origin',...options});
+      if(!res.ok){
+        let message='';
+        try{message=(await res.json()).error||'';}catch{}
+        throw new Error(message||`Request failed (${res.status})`);
+      }
+      return res;
+    }
+    async function refreshCloudSamples(){
+      try{
+        const data=await (await apiFetch('./api/samples')).json();
+        const online=Array.isArray(data.samples)?data.samples:[];
+        apiReady=true;
+        const merged=new Map(samples.map(s=>[s.id,s]));
+        for(const remote of online){
+          const local=merged.get(remote.id);
+          if(!local||(remote.updatedAt||0)>=(local.updatedAt||0)) merged.set(remote.id,remote);
+        }
+        samples=Array.from(merged.values());await saveSamples();renderSamples();
+        setCloudStatus(`Shared library · ${online.length.toLocaleString()} sample(s)`,'ready');
+      }catch(e){
+        console.warn('Shared library unavailable',e);
+        apiReady=false;
+        setCloudStatus('Local only · database not connected','error');
+        syncProfileUi();
+      }
+    }
+    async function uploadCloudSample(sample){
+      if(!isAuthenticated)throw new Error('Sign in as an administrator to upload samples.');
+      await apiFetch('./api/samples',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(sample)});
+    }
+    async function loginAdmin(user,pass){
+      const res=await fetch('./api/login',{
+        method:'POST',
+        credentials:'same-origin',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({user,pass})
+      });
+      const data=await res.json().catch(()=>({}));
+      if(res.ok)return data.user||{name:user,role:'Admin'};
+      throw new Error(data.error||'Incorrect username or password.');
+    }
+    async function registerUser(name,email,password){
+      const res=await fetch('./api/register',{
+        method:'POST',
+        credentials:'same-origin',
+        headers:{'content-type':'application/json'},
+        body:JSON.stringify({name,email,password})
+      });
+      const data=await res.json().catch(()=>({}));
+      if(res.ok)return data.user||{name,email,role:'User'};
+      throw new Error(data.error||'Could not create account.');
+    }
+    async function checkSession(){
+      try{
+        const res=await fetch('./api/login',{credentials:'same-origin'});
+        if(!res.ok)return null;
+        const data=await res.json();
+        if(data?.providers) oauthProviders=data.providers;
+        return data?.ok ? (data.user || { name: 'Admin', role: data.role || 'Admin' }) : null;
+      }catch{return null;}
+    }
+
+    // Hamburger Dropdown Menu Controller
+    const menuBtn=$('menuBtn'), menuDropdown=$('menuDropdown');
+    function setMenuOpen(open){
+      menuDropdown.classList.toggle('open',open);
+      menuBtn.setAttribute('aria-expanded',String(open));
+    }
+    menuBtn.addEventListener('click',e=>{
+      e.stopPropagation();
+      setMenuOpen(!menuDropdown.classList.contains('open'));
+      haptic(6);
+    });
+    document.addEventListener('click',e=>{
+      if(menuDropdown.classList.contains('open') && !menuDropdown.contains(e.target) && e.target!==menuBtn){
+        setMenuOpen(false);
+      }
+    });
+
+    // Modals & Mobile Swipe-Down Sheets
+    function openModal(backdrop){ setMenuOpen(false); backdrop.classList.add('show'); }
+    function closeModal(backdrop){
+      backdrop.classList.remove('show');
+      if(backdrop.id==='guideModal') stopGuideAnimation();
+      const m=backdrop.querySelector('.modal');
+      if(m) m.style.transform='';
+      if(backdrop.id==='loginModal'){
+        $('adminPass').value=''; $('adminPass').type='password'; $('loginError').textContent='';
+        $('regPass').value=''; $('regPass').type='password'; $('regError').textContent='';
+      }
+    }
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop=>{
+      backdrop.addEventListener('click',e=>{ if(e.target===backdrop) closeModal(backdrop); });
+      const modal=backdrop.querySelector('.modal');
+      const grabber=backdrop.querySelector('.sheet-grabber');
+      if(modal && grabber){
+        let startY=0, startT=0, dy=0, dragging=false;
+        grabber.addEventListener('pointerdown',e=>{
+          if(window.innerWidth>760) return;
+          dragging=true; startY=e.clientY; startT=performance.now(); dy=0;
+          grabber.setPointerCapture(e.pointerId);
+          modal.style.transition='none';
+        });
+        grabber.addEventListener('pointermove',e=>{
+          if(!dragging) return;
+          const raw=e.clientY-startY;
+          dy=raw<0 ? (raw*180)/(180+Math.abs(raw))*0.45 : raw;
+          modal.style.transform=`translateY(${dy}px)`;
+        });
+        const endDrag=()=>{
+          if(!dragging) return;
+          dragging=false;
+          const elapsed=Math.max(1,performance.now()-startT);
+          const velocity=dy/elapsed;
+          modal.style.transition='';
+          if(dy>90 || velocity>0.11){ closeModal(backdrop); haptic(8); }
+          else modal.style.transform='';
+        };
+        grabber.addEventListener('pointerup',endDrag);
+        grabber.addEventListener('pointercancel',endDrag);
+      }
+    });
+    document.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){
+        setMenuOpen(false);
+        document.querySelectorAll('.modal-backdrop.show').forEach(closeModal);
+      }
+    });
+
+    $('enableCamera').addEventListener('click',startCamera);
+    $('cameraToggle').addEventListener('click',()=>cameraOn?stopCamera():startCamera());
+    $('switchCamera').addEventListener('click',async()=>{facingMode=facingMode==='user'?'environment':'user';syncCameraUi();if(cameraOn)await startCamera();haptic(8);});
+    $('voiceToggle').addEventListener('click',()=>{
+      if(!settings.autoSpeak){
+        settings.autoSpeak=true;
+        muted=false;
+        saveSettings();
+      }else{
+        muted=!muted;
+        syncVoiceUi();
+      }
+      if(muted){speechSynthesis?.cancel();clearTimeout(pendingSpeak);}
+      haptic(8);
+    });
+    $('speakNow').addEventListener('click',speakSentence);
+    $('copySentence').addEventListener('click',async()=>{
+      if(!sentence.text) return;
+      let copied=false;
+      try{
+        if(navigator.clipboard?.writeText){ await navigator.clipboard.writeText(sentence.text); copied=true; }
+      }catch{}
+      if(!copied){
+        try{
+          const ta=document.createElement('textarea');
+          ta.value=sentence.text; ta.setAttribute('readonly',''); ta.style.cssText='position:fixed;opacity:0;pointer-events:none';
+          document.body.appendChild(ta); ta.select(); copied=document.execCommand('copy'); document.body.removeChild(ta);
+        }catch{}
+      }
+      if(!copied){ toast('Copy failed'); return; }
+      $('copySentence').textContent='Copied';
+      haptic(8);
+      setTimeout(()=>{ $('copySentence').textContent='Copy'; },1400);
+    });
+    window.addEventListener('offline',()=>toast('Offline mode — on-device translation active'));
+    window.addEventListener('online',()=>toast('Back online'));
+    $('undoWord').addEventListener('click',()=>{ if(sentence.undo()){ renderSentence(); haptic(8); } });
+    $('clearSentence').addEventListener('click',()=>{ sentence.clear(); renderSentence(); $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.'; haptic(8); });
+
+    // Settings
+    $('menuSettings').addEventListener('click',()=>{applySettings();openModal($('settingsModal'));});
+    $('settingsClose').addEventListener('click',()=>closeModal($('settingsModal')));
+    $('setLang').addEventListener('change',e=>{settings.lang=e.target.value;saveSettings();});
+    $('setRate').addEventListener('input',e=>{settings.rate=Number(e.target.value);saveSettings();});
+    $('setThreshold').addEventListener('input',e=>{settings.threshold=Number(e.target.value)/100;saveSettings();});
+    $('setAutoSpeak').addEventListener('change',e=>{settings.autoSpeak=e.target.checked;saveSettings();});
+    $('setMirror').addEventListener('change',e=>{settings.mirror=e.target.checked;saveSettings();});
+
+    // Two-way reply
+    function setListeningUi(on){
+      $('micToggle').classList.toggle('is-listening',on);
+      $('replyMicBtn').classList.toggle('is-listening',on);
+      $('micToggleLabel').textContent=on?'Listening…':'Speak reply';
+      $('replyMicLabel').textContent=on?'Listening…':'Speak reply';
+    }
+    function showReplyText(text){
+      const clean=String(text||'').trim();
+      if(!clean) return;
+      $('heardText').textContent=clean;
+      $('heardLine').hidden=false;
+      if(!$('replyModal').classList.contains('show')) openModal($('replyModal'));
+    }
+    $('menuReply').addEventListener('click',()=>openModal($('replyModal')));
+    $('replyClose').addEventListener('click',()=>closeModal($('replyModal')));
+    function toggleListening(){
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SR){
+        $('replyForm').hidden=false;
+        $('replyInput').focus();
+        toast('Voice input unavailable in this browser. Type your reply below.');
+        return;
+      }
+      if(recognition){try{recognition.stop();}catch{}recognition=null;setListeningUi(false);return;}
+      recognition=new SR();
+      recognition.lang=settings.lang;
+      recognition.interimResults=true;
+      recognition.continuous=false;
+      recognition.onresult=event=>{
+        let text='';
+        for(const result of event.results)text+=result[0].transcript;
+        showReplyText(text);
+      };
+      recognition.onerror=event=>{if(event.error!=='aborted')toast('Microphone unavailable. You can type your reply below.');setListeningUi(false);};
+      recognition.onend=()=>{recognition=null;setListeningUi(false);};
+      try{recognition.start();setListeningUi(true);haptic(8);}catch{recognition=null;setListeningUi(false);}
+    }
+    $('micToggle').addEventListener('click',toggleListening);
+    $('replyMicBtn').addEventListener('click',toggleListening);
+    $('replyTypeToggle').addEventListener('click',()=>{
+      const f=$('replyForm'); f.hidden=!f.hidden;
+      if(!f.hidden) $('replyInput').focus();
+    });
+    $('replyForm').addEventListener('submit',e=>{
+      e.preventDefault();
+      showReplyText($('replyInput').value);
+      $('replyInput').value='';
+      haptic(8);
+    });
+    $('clearReply').addEventListener('click',()=>{ $('heardText').textContent=''; $('heardLine').hidden=true; });
+
+    // Profile, Sign in & Sign up (Google, Apple ID, Email, Admin)
+    function switchAuthTab(mode){
+      const isSignIn=mode==='signin';
+      $('tabSignIn').classList.toggle('active',isSignIn);
+      $('tabSignUp').classList.toggle('active',!isSignIn);
+      $('tabSignIn').setAttribute('aria-selected',String(isSignIn));
+      $('tabSignUp').setAttribute('aria-selected',String(!isSignIn));
+      $('loginForm').hidden=!isSignIn;
+      $('registerForm').hidden=isSignIn;
+      $('loginError').textContent=''; $('regError').textContent='';
+    }
+    $('tabSignIn').addEventListener('click',()=>switchAuthTab('signin'));
+    $('tabSignUp').addEventListener('click',()=>switchAuthTab('signup'));
+
+    function triggerLoginFlow(){
+      if(isAuthenticated||role==='Admin'){ $('logoutBtn').click(); setMenuOpen(false); return; }
+      switchAuthTab('signin');
+      $('adminPass').type='password'; $('regPass').type='password';
+      openModal($('loginModal')); $('adminUser').focus();
+    }
+    $('menuLogin').addEventListener('click',triggerLoginFlow);
+    $('menuProfile').addEventListener('click',()=>{ syncProfileUi(); openModal($('profileModal')); });
+    $('profileClose').addEventListener('click',()=>closeModal($('profileModal')));
+    $('profileAuthBtn').addEventListener('click',()=>{ closeModal($('profileModal')); triggerLoginFlow(); });
+
+    async function handleOAuthClick(provider){
+      const errEl=$('registerForm').hidden ? $('loginError') : $('regError');
+      if(oauthProviders[provider]){
+        window.location.href=`./api/auth/${provider}`;
+        return;
+      }
+      try{
+        const res=await fetch(`./api/auth/${provider}`,{credentials:'same-origin'});
+        if(res.redirected){ window.location.href=res.url; return; }
+        const data=await res.json().catch(()=>({}));
+        errEl.textContent=data.error||`${provider==='google'?'Google':'Apple ID'} sign-in is not configured on this server yet.`;
+      }catch{
+        errEl.textContent=`${provider==='google'?'Google':'Apple ID'} sign-in requires a connected server with OAuth credentials.`;
+      }
+    }
+    $('googleLoginBtn').addEventListener('click',()=>handleOAuthClick('google'));
+    $('appleLoginBtn').addEventListener('click',()=>handleOAuthClick('apple'));
+
+    $('loginCancel').addEventListener('click',()=>closeModal($('loginModal')));
+    $('regCancel').addEventListener('click',()=>closeModal($('loginModal')));
+    $('togglePass').addEventListener('click',()=>{
+      const inp=$('adminPass'),show=inp.type==='password';
+      inp.type=show?'text':'password';
+      $('togglePass').setAttribute('aria-label',show?'Hide password':'Show password');
+    });
+    $('toggleRegPass').addEventListener('click',()=>{
+      const inp=$('regPass'),show=inp.type==='password';
+      inp.type=show?'text':'password';
+      $('toggleRegPass').setAttribute('aria-label',show?'Hide password':'Show password');
+    });
+    $('loginForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const user=$('adminUser').value.trim(),pass=$('adminPass').value,btn=$('loginSubmit');
+      if(!user||!pass){$('loginError').textContent='Enter both email/username and password.';return;}
+      btn.disabled=true;btn.textContent='Signing in…';$('loginError').textContent='';
+      try{
+        const u=await loginAdmin(user,pass);
+        isAuthenticated=true; currentUser=u;
+        closeModal($('loginModal'));$('adminUser').value='';
+        if(u.role==='Admin'){
+          setRole('Admin');showPage('admin');renderSamples();$('syncLocalBtn').classList.add('show');
+          if(apiReady)await refreshCloudSamples();
+          toast('Signed in as admin');
+        }else{
+          setRole('User');
+          toast(`Welcome, ${u.name}`);
+        }
+      }catch(err){
+        $('loginError').textContent=err?.message||'Incorrect credentials.';
+        $('adminPass').value='';
+      }finally{
+        btn.disabled=false;btn.textContent='Sign in';
+      }
+    });
+    $('registerForm').addEventListener('submit',async e=>{
+      e.preventDefault();
+      const name=$('regName').value.trim(),email=$('regEmail').value.trim(),pass=$('regPass').value,btn=$('regSubmit');
+      if(name.length<2){$('regError').textContent='Enter your name (at least 2 characters).';return;}
+      if(!email.includes('@')){$('regError').textContent='Enter a valid email address.';return;}
+      if(pass.length<8){$('regError').textContent='Password must be at least 8 characters.';return;}
+      btn.disabled=true;btn.textContent='Creating…';$('regError').textContent='';
+      try{
+        const u=await registerUser(name,email,pass);
+        isAuthenticated=true; currentUser=u;
+        closeModal($('loginModal'));$('regName').value='';$('regEmail').value='';
+        setRole('User');
+        toast(`Account created · Welcome, ${u.name}`);
+      }catch(err){
+        $('regError').textContent=err?.message||'Registration failed.';
+      }finally{
+        btn.disabled=false;btn.textContent='Create account';
+      }
+    });
+    $('logoutBtn').addEventListener('click',async()=>{
+      isAuthenticated=false; currentUser=null;
+      try{await fetch('./api/logout',{method:'POST',credentials:'same-origin'});}catch{}
+      $('syncLocalBtn').classList.remove('show');setRole('User');showPage('translator');toast('Signed out');
+    });
+
+    $('exportSamples').addEventListener('click',()=>{
+      if(!samples.length){toast('No samples to export.');return;}
+      const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),samples},null,2)],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`signbridge-samples-${new Date().toISOString().slice(0,10)}.json`;a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    });
+    $('importSamples').addEventListener('click',()=>$('importFile').click());
+    $('importFile').addEventListener('change',async e=>{
+      const file=e.target.files?.[0];e.target.value='';
+      if(!file)return;
+      try{
+        const parsed=JSON.parse(await file.text());
+        const incoming=Array.isArray(parsed)?parsed:parsed.samples;
+        if(!Array.isArray(incoming))throw new Error('Not a SignBridge sample file');
+        const byId=new Map(samples.map(s=>[s.id,s]));
+        let added=0;
+        for(const s of incoming){
+          if(!s?.id||!s.label||!Array.isArray(s.frames)||!s.frames.length)continue;
+          const existing=byId.get(s.id);
+          if(!existing||(s.updatedAt||0)>=(existing.updatedAt||0)){byId.set(s.id,{id:s.id,label:String(s.label).slice(0,40),frames:s.frames,updatedAt:Number(s.updatedAt)||Date.now()});added++;}
+        }
+        samples=[...byId.values()];await saveSamples();renderSamples();toast(`Imported ${added} sample(s).`);
+      }catch(err){console.error(err);toast('That file is not a valid sample export.');}
+    });
+
+    $('recordBtn').addEventListener('click',()=>beginCapture(false));
+    $('syncLocalBtn').addEventListener('click',async()=>{
+      if(!apiReady||!isAuthenticated){toast('Sign in as an admin with the shared library connected.');return;}
+      const btn=$('syncLocalBtn');btn.disabled=true;btn.textContent='Syncing…';
+      try{
+        for(const sample of samples)await uploadCloudSample(sample);
+        setCloudStatus(`Shared library · ${samples.length} sample(s) uploaded`,'ready');
+        toast('Local samples uploaded');
+      }catch(e){console.error(e);toast('Upload failed. Check your session and sample size.');}
+      finally{btn.disabled=false;btn.textContent='Sync local samples';}
+    });
+
+    $('stopCaptureBtn').addEventListener('click',()=>finishCapture(isRecording));
+    $('editCancel').addEventListener('click',()=>closeModal($('editModal')));
+    $('saveEdit').addEventListener('click',async()=>{const s=samples.find(x=>x.id===editId),label=$('editLabel').value.trim();if(!s||!label){toast('Enter a sign name.');return;}s.label=label;s.updatedAt=Date.now();await saveSamples();if(apiReady&&isAuthenticated){try{await uploadCloudSample(s);}catch(e){console.error(e);toast('Updated locally; shared library update failed.');}}renderSamples();closeModal($('editModal'));toast('Sample updated');});
+    $('replaceBtn').addEventListener('click',()=>beginCapture(true));
+
+    // Sign Guide Controller (60fps holistic interpolation + instructions + teaching speed)
+    function initSignGuide(data){
+      guideData=data;
+      const keys=Object.keys(data.signs||{});
+      $('guideSubtitle').textContent=`Browse all ${keys.length} Indian Sign Language signs with slow-paced animations and step-by-step instructions.`;
+      const cats=new Set();
+      for(const k of keys) if(data.signs[k].category) cats.add(data.signs[k].category);
+      guideCategories=['All',...Array.from(cats).sort()];
+      renderGuideCategories();
+      renderGuideList();
+      if(!activeGuideKey && keys.length){
+        selectGuideSign(data.signs.hello ? 'hello' : keys.sort()[0]);
+      }
+    }
+    function renderGuideCategories(){
+      const wrap=$('guideCats');
+      wrap.innerHTML=guideCategories.map(cat=>`<button type="button" class="cat-pill${cat===activeGuideCategory?' active':''}" data-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`).join('');
+      wrap.querySelectorAll('.cat-pill').forEach(btn=>btn.addEventListener('click',()=>{
+        activeGuideCategory=btn.dataset.cat;
+        renderGuideCategories();
+        renderGuideList();
+        haptic(6);
+      }));
+    }
+    function renderGuideList(){
+      const list=$('guideList');
+      if(!guideData?.signs){
+        list.innerHTML='<div class="empty-list">Loading sign guide…</div>';
+        return;
+      }
+      const q=$('guideSearch').value.trim().toLowerCase();
+      $('guideSearchClear').hidden=!q;
+      const entries=Object.entries(guideData.signs)
+        .filter(([k,s])=>{
+          if(activeGuideCategory!=='All'&&s.category!==activeGuideCategory) return false;
+          if(!q) return true;
+          return (s.display||'').toLowerCase().includes(q) || k.includes(q) || (s.category||'').toLowerCase().includes(q);
+        })
+        .sort((a,b)=>(a[1].display||a[0]).localeCompare(b[1].display||b[0]));
+
+      $('guideVisibleCount').textContent=String(entries.length);
+      $('guideFilterStatus').textContent=q?`Search: "${q}"`:(activeGuideCategory==='All'?'All signs':activeGuideCategory);
+      if(!entries.length){
+        list.innerHTML='<div class="empty-list">No signs match that search. Try clearing the filter.</div>';
+        return;
+      }
+      list.innerHTML=entries.map(([k,s])=>{
+        const hShort=s.handedness==='Both hands'?'2H':'1H';
+        return `<button type="button" class="sign-chip${k===activeGuideKey?' active':''}" data-sign="${escapeHtml(k)}"><span>${escapeHtml(s.display||k)}</span><span class="chip-h">${hShort}</span></button>`;
+      }).join('');
+      list.querySelectorAll('.sign-chip').forEach(btn=>btn.addEventListener('click',()=>{
+        selectGuideSign(btn.dataset.sign);
+        haptic(6);
+      }));
+    }
+    function selectGuideSign(key){
+      const sign=guideData?.signs?.[key];
+      if(!sign) return;
+      activeGuideKey=key;
+      guideProgress=0;
+      guideLoopPauseUntil=0;
+      $('guideScrub').value='0';
+      $('guideTimeLabel').textContent='0%';
+      $('guideWordTitle').textContent=sign.display||key;
+      $('guideCategory').textContent=sign.category||'ISL';
+      $('guideHandBadge').textContent=sign.handedness||'Hand sign';
+      const steps=sign.steps||[];
+      $('guideStepText0').textContent=steps[0]||'Position your hand cleanly in view.';
+      $('guideStepText1').textContent=steps[1]||'Follow the animated motion path.';
+      $('guideStepText2').textContent=steps[2]||'Hold the final pose briefly (~0.4s) to lock.';
+      $('guideTip').textContent=sign.handedness==='Both hands'
+        ?'Tip: Keep both hands visible inside the frame and hold the end pose briefly (~0.4s).'
+        :`Tip: ${sign.handshape?`Handshape: ${sign.handshape}. `:''}Hold the end pose briefly (~0.4s) for clean recognition.`;
+      $('guideList').querySelectorAll('.sign-chip').forEach(el=>el.classList.toggle('active',el.dataset.sign===key));
+      drawGuideFrame(sign,0);
+      if($('guideModal').classList.contains('show')&&guidePlaying) startGuideAnimation();
+    }
+    function interpPair(a,b,t){
+      if(!a && !b) return null;
+      if(!a) return b;
+      if(!b) return a;
+      const out=new Array(a.length);
+      for(let i=0;i<a.length;i++) out[i]=a[i]+(b[i]-a[i])*t;
+      return out;
+    }
+    function drawGuideHand(ctx,pts,color,jointColor,tx,ty){
+      if(!pts) return;
+      ctx.lineWidth=2.3;
+      ctx.strokeStyle=color;
+      ctx.lineCap='round';
+      ctx.lineJoin='round';
+      for(const [a,b] of HAND_LINKS){
+        ctx.beginPath();
+        ctx.moveTo(tx(pts[a*2]),ty(pts[a*2+1]));
+        ctx.lineTo(tx(pts[b*2]),ty(pts[b*2+1]));
+        ctx.stroke();
+      }
+      for(let i=0;i<21;i++){
+        const isTip=i===4||i===8||i===12||i===16||i===20;
+        ctx.beginPath();
+        ctx.arc(tx(pts[i*2]),ty(pts[i*2+1]),isTip?3.5:2.2,0,Math.PI*2);
+        ctx.fillStyle=isTip?'#ffffff':jointColor;
+        ctx.fill();
+      }
+    }
+    function drawGuideFrame(sign,tNorm){
+      const canvas=$('guideCanvas');
+      if(!canvas||!sign?.frames?.length) return;
+      const ctx=canvas.getContext('2d');
+      const dpr=Math.min(2,window.devicePixelRatio||1);
+      const cw=canvas.clientWidth||380, ch=canvas.clientHeight||310;
+      if(canvas.width!==Math.round(cw*dpr)||canvas.height!==Math.round(ch*dpr)){
+        canvas.width=Math.round(cw*dpr); canvas.height=Math.round(ch*dpr);
+      }
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+      ctx.clearRect(0,0,cw,ch);
+
+      const frames=sign.frames;
+      const fPos=Math.max(0,Math.min(frames.length-1,tNorm*(frames.length-1)));
+      const i0=Math.floor(fPos), i1=Math.min(frames.length-1,i0+1), frac=fPos-i0;
+      const f0=frames[i0], f1=frames[i1];
+      const pose=interpPair(f0.p,f1.p,frac);
+      const lh=interpPair(f0.l,f1.l,frac);
+      const rh=interpPair(f0.r,f1.r,frac);
+
+      const scale=Math.min(cw,ch)/1000;
+      const ox=(cw-1000*scale)/2, oy=(ch-1000*scale)/2;
+      const tx=(v)=>ox+(guideMirror?1000-v:v)*scale;
+      const ty=(v)=>oy+v*scale;
+
+      // Subtle architectural backdrop grid
+      ctx.strokeStyle='rgba(255,255,255,0.045)';
+      ctx.lineWidth=1;
+      for(let g=200;g<=800;g+=200){
+        ctx.beginPath(); ctx.moveTo(ox+g*scale,10); ctx.lineTo(ox+g*scale,ch-10); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(10,oy+g*scale); ctx.lineTo(cw-10,oy+g*scale); ctx.stroke();
+      }
+
+      // Upper-body reference silhouette (nose/head, shoulders, arms)
+      if(pose){
+        const noseX=tx(pose[0]), noseY=ty(pose[1]);
+        const mouthX=tx(pose[2]), mouthY=ty(pose[3]);
+        const lshX=tx(pose[4]), lshY=ty(pose[5]);
+        const rshX=tx(pose[6]), rshY=ty(pose[7]);
+        const lelX=tx(pose[8]), lelY=ty(pose[9]);
+        const relX=tx(pose[10]), relY=ty(pose[11]);
+        const lwX=tx(pose[12]), lwY=ty(pose[13]);
+        const rwX=tx(pose[14]), rwY=ty(pose[15]);
+        const shDist=Math.max(40,Math.hypot(lshX-rshX,lshY-rshY));
+        const headR=shDist*0.26;
+
+        ctx.strokeStyle='rgba(161,161,170,0.28)';
+        ctx.lineWidth=2.5;
+        ctx.lineCap='round';
+        ctx.beginPath();
+        ctx.ellipse(noseX,noseY-headR*0.1,headR*0.85,headR*1.08,0,0,Math.PI*2);
+        ctx.stroke();
+
+        // Torso / shoulders / arms
+        ctx.strokeStyle='rgba(161,161,170,0.34)';
+        ctx.lineWidth=3.2;
+        ctx.beginPath();
+        ctx.moveTo(lshX,lshY); ctx.lineTo(rshX,rshY);
+        ctx.moveTo(lshX,lshY); ctx.lineTo(lelX,lelY); ctx.lineTo(lwX,lwY);
+        ctx.moveTo(rshX,rshY); ctx.lineTo(relX,relY); ctx.lineTo(rwX,rwY);
+        ctx.stroke();
+
+        ctx.fillStyle='rgba(255,255,255,0.22)';
+        ctx.beginPath(); ctx.arc(noseX,noseY,2.2,0,Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(mouthX,mouthY,2,0,Math.PI*2); ctx.fill();
+      }
+
+      // Wrist motion trail up to current progress
+      const drawTrail=(slot,rgb)=>{
+        const pts=[];
+        for(let k=0;k<=i0;k++){
+          const h=frames[k][slot];
+          if(h) pts.push([tx(h[0]),ty(h[1])]);
+        }
+        const cur=slot==='l'?lh:rh;
+        if(cur) pts.push([tx(cur[0]),ty(cur[1])]);
+        if(pts.length<2) return;
+        for(let k=1;k<pts.length;k++){
+          const alpha=0.12+0.48*(k/pts.length);
+          ctx.strokeStyle=`rgba(${rgb},${alpha.toFixed(2)})`;
+          ctx.lineWidth=1.5+1.5*(k/pts.length);
+          ctx.beginPath(); ctx.moveTo(pts[k-1][0],pts[k-1][1]); ctx.lineTo(pts[k][0],pts[k][1]); ctx.stroke();
+        }
+      };
+      drawTrail('l','96,165,250');
+      drawTrail('r','16,185,129');
+
+      // Articulated hands
+      drawGuideHand(ctx,lh,'rgba(96,165,250,0.92)','#93c5fd',tx,ty);
+      drawGuideHand(ctx,rh,'rgba(16,185,129,0.95)','#34d399',tx,ty);
+
+      // Progress track bar along bottom edge
+      ctx.fillStyle='rgba(255,255,255,0.12)';
+      ctx.fillRect(10,ch-6,cw-20,3);
+      ctx.fillStyle='#10b981';
+      ctx.fillRect(10,ch-6,(cw-20)*tNorm,3);
+
+      // Sync phase pill & 3-step highlight
+      const stepIdx=tNorm<0.33?0:(tNorm<0.75?1:2);
+      $('guidePhasePill').textContent=stepIdx===0?'1 · Prepare':(stepIdx===1?'2 · Sign motion':'3 · Hold pose');
+      for(let s=0;s<3;s++) $(`guideStep${s}`).classList.toggle('active',s===stepIdx);
+    }
+    function setGuidePlayIcon(){
+      $('guidePlayIcon').innerHTML=guidePlaying
+        ?'<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>'
+        :'<polygon points="7 5 19 12 7 19 7 5"/>';
+      $('guidePlayBtn').setAttribute('aria-label',guidePlaying?'Pause animation':'Play animation');
+    }
+    function stopGuideAnimation(){
+      if(guideRaf!==null){ cancelAnimationFrame(guideRaf); guideRaf=null; }
+    }
+    function startGuideAnimation(){
+      stopGuideAnimation();
+      if(!guidePlaying){
+        const sign=guideData?.signs?.[activeGuideKey];
+        if(sign) drawGuideFrame(sign,guideProgress);
+        return;
+      }
+      const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      let lastStepDraw=0;
+      guideLastTick=performance.now();
+      const tick=(now)=>{
+        if(!$('guideModal').classList.contains('show')||!guidePlaying){ guideRaf=null; return; }
+        const sign=guideData?.signs?.[activeGuideKey];
+        const dt=Math.min(64,now-guideLastTick);
+        guideLastTick=now;
+        if(sign){
+          if(guideLoopPauseUntil>0){
+            if(now>=guideLoopPauseUntil){
+              guideLoopPauseUntil=0;
+              guideProgress=0;
+            }
+          }else{
+            const dur=(sign.durationMs||2000)/guideSpeed;
+            guideProgress+=dt/dur;
+            if(guideProgress>=1){
+              guideProgress=1;
+              guideLoopPauseUntil=now+480;
+            }
+          }
+          if(!reduceMotion || now-lastStepDraw>=320 || guideProgress===0 || guideProgress===1){
+            lastStepDraw=now;
+            $('guideScrub').value=String(Math.round(guideProgress*100));
+            $('guideTimeLabel').textContent=`${Math.round(guideProgress*100)}%`;
+            drawGuideFrame(sign,guideProgress);
+          }
+        }
+        guideRaf=requestAnimationFrame(tick);
+      };
+      guideRaf=requestAnimationFrame(tick);
+    }
+    function openSignGuide(){
+      openModal($('guideModal'));
+      if(guideData?.signs){
+        if(!activeGuideKey){
+          const keys=Object.keys(guideData.signs);
+          if(keys.length) selectGuideSign(guideData.signs.hello?'hello':keys.sort()[0]);
+        }else{
+          drawGuideFrame(guideData.signs[activeGuideKey],guideProgress);
+        }
+        setGuidePlayIcon();
+        if(guidePlaying) startGuideAnimation();
+      }
+    }
+    $('guideOpen').addEventListener('click',()=>{ openSignGuide(); haptic(6); });
+    $('guideClose').addEventListener('click',()=>closeModal($('guideModal')));
+    $('guideSearch').addEventListener('input',renderGuideList);
+    $('guideSearchClear').addEventListener('click',()=>{ $('guideSearch').value=''; renderGuideList(); $('guideSearch').focus(); });
+    $('guidePlayBtn').addEventListener('click',()=>{
+      guidePlaying=!guidePlaying;
+      if(guidePlaying && guideProgress>=0.99){ guideProgress=0; guideLoopPauseUntil=0; }
+      setGuidePlayIcon();
+      if(guidePlaying) startGuideAnimation();
+      else stopGuideAnimation();
+      haptic(6);
+    });
+    $('guideScrub').addEventListener('input',e=>{
+      guidePlaying=false;
+      setGuidePlayIcon();
+      stopGuideAnimation();
+      guideLoopPauseUntil=0;
+      guideProgress=Number(e.target.value)/100;
+      $('guideTimeLabel').textContent=`${Math.round(guideProgress*100)}%`;
+      const sign=guideData?.signs?.[activeGuideKey];
+      if(sign) drawGuideFrame(sign,guideProgress);
+    });
+    document.querySelectorAll('#guideModal .speed-btn').forEach(btn=>btn.addEventListener('click',()=>{
+      guideSpeed=Number(btn.dataset.speed)||0.65;
+      document.querySelectorAll('#guideModal .speed-btn').forEach(b=>b.classList.toggle('active',b===btn));
+      haptic(6);
+    }));
+    $('guideMirrorBtn').addEventListener('click',()=>{
+      guideMirror=!guideMirror;
+      $('guideMirrorBtn').classList.toggle('is-active',guideMirror);
+      const sign=guideData?.signs?.[activeGuideKey];
+      if(sign) drawGuideFrame(sign,guideProgress);
+      haptic(6);
+    });
+    $('guideSpeakBtn').addEventListener('click',()=>{
+      const sign=guideData?.signs?.[activeGuideKey];
+      if(sign) speak(sign.display||activeGuideKey);
+      haptic(8);
+    });
+
+    // Theme Mode Controller
+    const savedTheme=localStorage.getItem('signbridge.theme');
+    function applyTheme(dark){
+      document.body.classList.toggle('dark',dark);
+      localStorage.setItem('signbridge.theme',dark?'dark':'light');
+      document.querySelector('meta[name="theme-color"]').content=dark?'#050507':'#f6f7f9';
+      $('themeLightBtn').classList.toggle('active',!dark);
+      $('themeDarkBtn').classList.toggle('active',dark);
+    }
+    applyTheme(savedTheme==='dark');
+    $('themeLightBtn').addEventListener('click',()=>{ applyTheme(false); haptic(6); });
+    $('themeDarkBtn').addEventListener('click',()=>{ applyTheme(true); haptic(6); });
+
+    (async()=>{
+      initTrainedAssets();
+      initHands();
+      if(navigator.mediaDevices?.getUserMedia)startCamera();else showCameraError('Camera not supported','Open this page in a modern browser using HTTPS or localhost.');
+      samples=await loadSamples();
+      renderSamples();renderSentence();applySettings();syncProfileUi();
+      await refreshCloudSamples();
+      const sessionUser=await checkSession();
+      if(sessionUser){
+        isAuthenticated=true; currentUser=sessionUser;
+        setRole(sessionUser.role==='Admin'?'Admin':'User');
+        if(sessionUser.role==='Admin') $('syncLocalBtn').classList.add('show');
+      }
+    })();
+    if('serviceWorker'in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+    window.addEventListener('beforeunload',()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());try{recognition?.stop();}catch{}});

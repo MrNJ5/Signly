@@ -1,0 +1,82 @@
+const CACHE = 'signly-v32';
+const CORE = [
+  './',
+  './index.html',
+  './app.js',
+  './app.js?v=26',
+  './lib/core.js',
+  './lib/gpu.js',
+  './lib/inference-worker.js',
+  './lib/model.json',
+  './lib/model.bin',
+  './lib/signs.json',
+  './manifest.webmanifest',
+  './icons/signly-icon.svg',
+  './icons/signly-192.png',
+  './icons/signly-512.png',
+  './icons/signly-apple-touch.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(CORE.map((item) => cache.add(item))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return; // never cache the shared library
+
+  // New deploys show up immediately; offline still gets the cached shell.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
+          return response;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Vendor assets (hand + pose models and WASM) never change: cache first.
+  if (url.pathname.includes('/vendor/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      }))
+    );
+    return;
+  }
+
+  // Everything else: serve the cache, refresh it in the background.
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
+      const network = fetch(event.request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        }
+        return response;
+      }).catch(() => cached);
+      return cached || network;
+    })
+  );
+});
