@@ -728,10 +728,11 @@
     .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11px; font-weight: 600; margin: 4px 0 8px; }
     .or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 
-    .profile-summary { background: var(--subtle); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin-bottom: 12px; }
-    .profile-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
-    .profile-row span:first-child { color: var(--muted); }
-    .profile-row strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .profile-summary { background: var(--subtle); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 12px; }
+    .profile-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .profile-row span:first-child { color: var(--muted); flex: none; white-space: nowrap; }
+    /* values wrap instead of widening the grid (long GPU renderer strings pushed every value off-screen) */
+    .profile-row strong { font-weight: 600; min-width: 0; text-align: right; overflow-wrap: anywhere; }
 
     /* Modals & Mobile Bottom Sheets */
     .modal-backdrop {
