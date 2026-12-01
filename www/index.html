@@ -12,28 +12,35 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta name="description" content="Signly: Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Signly" />
-  <meta property="og:title" content="Signly — ISL Translator" />
-  <meta property="og:description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta property="og:title" content="Signly: ISL Translator" />
+  <meta property="og:description" content="Signly: Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
   <meta property="og:url" content="https://signly.pages.dev/" />
   <meta property="og:image" content="https://signly.pages.dev/icons/signly-og.png" />
   <meta property="og:image:secure_url" content="https://signly.pages.dev/icons/signly-og.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Signly — Indian Sign Language to Speech Translator" />
+  <meta property="og:image:alt" content="Signly: Indian Sign Language to Speech Translator" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Signly — ISL Translator" />
-  <meta name="twitter:description" content="Signly — Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
+  <meta name="twitter:title" content="Signly: ISL Translator" />
+  <meta name="twitter:description" content="Signly: Indian Sign Language to Speech translator for Desktop, Tablets, and Smartphones." />
   <meta name="twitter:image" content="https://signly.pages.dev/icons/signly-og.png" />
-  <meta name="twitter:image:alt" content="Signly — Indian Sign Language to Speech Translator" />
-  <title>Signly — ISL Translator</title>
+  <meta name="twitter:image:alt" content="Signly: Indian Sign Language to Speech Translator" />
+  <title>Signly: ISL Translator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@400;500;600;700&family=Sora:wght@600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <style>
+    /* Hallmark · checked: 2026-12-01 · genre: modern-minimal (inferred) · shape: app screen
+     * critique: one live object (the camera); state shown by colour, not text over video
+     * waive 29: blur on topbar and cards kept on desktop by the owner's request (dark mode "black with gradients or blur"); off on phones and low-end devices
+     * waive 24b: Sign Guide, admin and auth spacing kept as built; translator surfaces moved to the 4px grid
+     * waive 28b: live camera video has no poster frame by nature
+     * waive F24: the menu floats over content, so it keeps both an edge and a shadow
+     * built: the project · redesign: polish · v2.0.0 */
     :root {
       --accent: #0f766e;
       --accent-dark: #115e59;
@@ -41,7 +48,7 @@
       --accent-soft: rgba(15, 118, 110, 0.1);
       --accent-ring: rgba(15, 118, 110, 0.24);
       --amber: #d97706;
-      --ink: #0f172a;
+      --ink: #121826;
       --muted: #475569;
       --line: rgba(15, 23, 42, 0.09);
       --surface: rgba(255, 255, 255, 0.88);
@@ -56,6 +63,32 @@
       --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.85);
       --shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 14px 34px rgba(15, 23, 42, 0.06);
       --menu-shadow: 0 16px 40px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.05);
+      --font-body: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-display: 'Syne', 'Outfit', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --media-bg: #08080a;
+      --media-ink: #fafafa;
+      --media-muted: #a1a1aa;
+      --media-line: rgba(255, 255, 255, 0.14);
+      --media-scrim: rgba(9, 11, 15, 0.72);
+      --placeholder-glow: radial-gradient(ellipse at center, #18181b, #050507 75%);
+      --scrim: rgba(5, 5, 7, 0.58);
+      --amber-soft: rgba(217, 119, 6, 0.07);
+      --amber-ring: rgba(217, 119, 6, 0.36);
+      --red-ring: rgba(220, 38, 38, 0.35);
+      --sky-ink: #0284c7;
+      --sky-soft: rgba(14, 165, 233, 0.14);
+      --sky-ring: rgba(14, 165, 233, 0.42);
+      --track: rgba(161, 161, 170, 0.22);
+      --hand-right: #10b981;
+      --hand-left: #60a5fa;
+      --guide-stage: #090b0f;
+      --guide-ink: #e4e4e7;
+      --raise: 0 1px 3px rgba(0, 0, 0, 0.14);
+      --modal-shadow: 0 24px 56px rgba(0, 0, 0, 0.34);
+      --r-card: 20px;
+      --r-inner: 14px;
+      --r-ctrl: 12px;
       --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
       --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
       --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -65,7 +98,7 @@
       --safe-right: env(safe-area-inset-right, 0px);
     }
 
-    body.dark {
+    :root[data-theme="dark"] {
       --accent: #10b981;
       --accent-dark: #059669;
       --accent-ink: #031a12;
@@ -84,6 +117,10 @@
       --subtle: rgba(255, 255, 255, 0.055);
       --red: #ef4444;
       --red-soft: rgba(239, 68, 68, 0.14);
+      --amber-soft: rgba(245, 158, 11, 0.12);
+      --amber-ring: rgba(245, 158, 11, 0.45);
+      --sky-ink: #38bdf8;
+      --raise: 0 1px 3px rgba(0, 0, 0, 0.4);
       --card-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07);
       --shadow: 0 4px 10px rgba(0, 0, 0, 0.45), 0 18px 42px rgba(0, 0, 0, 0.55);
       --menu-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.08);
@@ -97,7 +134,7 @@
       background-image: var(--canvas-glow);
       background-attachment: fixed;
       color: var(--ink);
-      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+      font-family: var(--font-body);
       overflow: hidden;
       -webkit-font-smoothing: antialiased;
       touch-action: manipulation;
@@ -112,7 +149,7 @@
       transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out), opacity 160ms var(--ease-out);
     }
     button:active:not(:disabled) { transform: scale(0.96); }
-    button svg { transition: transform 180ms var(--ease-spring); }
+    button svg { transition: transform 180ms var(--ease-out); }
     button:active:not(:disabled) svg { transform: scale(0.92); }
     @media (hover: hover) {
       .nav-pill:hover, .ctrl-btn:hover:not(:disabled), .btn:hover:not(:disabled), .menu-btn:hover, .icon-close:hover {
@@ -128,7 +165,7 @@
     ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
 
     .mono, .countdown, .sample-meta, .hold-score {
-      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
 
@@ -150,14 +187,14 @@
     .brand {
       display: inline-flex;
       align-items: baseline;
-      font-family: 'Syne', 'Outfit', sans-serif;
+      font-family: var(--font-display);
       font-size: clamp(21px, 2.2vw, 25px);
       font-weight: 800;
       letter-spacing: -0.045em;
       line-height: 1;
       white-space: nowrap;
       user-select: none;
-      transition: transform 200ms var(--ease-spring), letter-spacing 200ms var(--ease-out);
+      transition: transform 200ms var(--ease-out), letter-spacing 200ms var(--ease-out);
     }
     .brand-accent {
       color: var(--accent);
@@ -230,7 +267,8 @@
       position: absolute;
       top: calc(100% + 10px);
       right: 0;
-      width: min(296px, calc(100vw - 24px));
+      width: 296px;
+      max-width: calc(100dvw - 24px);
       background: var(--surface-solid);
       border: 1px solid var(--line);
       border-radius: 18px;
@@ -251,7 +289,7 @@
       transform: scale(1) translateY(0);
       filter: blur(0);
       pointer-events: auto;
-      transition: transform 200ms var(--ease-spring), opacity 160ms var(--ease-out), filter 160ms var(--ease-out), visibility 0s;
+      transition: transform 200ms var(--ease-out), opacity 160ms var(--ease-out), filter 160ms var(--ease-out), visibility 0s;
     }
     .menu-dropdown .menu-item {
       opacity: 0;
@@ -301,7 +339,7 @@
       font-weight: 600;
       text-align: left;
     }
-    .menu-item-left { display: flex; align-items: center; gap: 10px; }
+    .menu-item-left { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
     .menu-item svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
     .menu-item-badge { font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 999px; }
     .menu-sep { height: 1px; background: var(--line); margin: 6px 4px; }
@@ -329,7 +367,7 @@
       align-items: center;
       gap: 5px;
     }
-    .seg-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+    .seg-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: var(--raise); }
     .seg-btn svg { width: 12px; height: 12px; }
 
     @media (hover: hover) and (pointer: fine) {
@@ -341,6 +379,7 @@
       .oauth-btn:hover:not(:disabled) { background: var(--subtle); border-color: var(--muted); }
       .danger-btn:hover { background: var(--red-soft); border-color: var(--red); }
       .word-chip:hover { border-color: var(--accent); color: var(--accent); }
+      .mini-btn:hover:not(:disabled) { color: var(--ink); background: var(--subtle); }
     }
 
     .text-btn { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; min-height: 40px; padding: 0 12px; border-radius: 999px; }
@@ -371,7 +410,7 @@
     .page.active { display: block; }
 
     /* Translator Layout */
-    .user-layout { height: 100%; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
+    .user-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 16px; }
     .camera-slot { height: 100%; min-height: 0; min-width: 0; }
     .camera-card {
       height: 100%;
@@ -380,22 +419,21 @@
       flex-direction: column;
       padding: 8px;
       gap: 8px;
-      background: var(--surface);
-      backdrop-filter: blur(22px) saturate(140%);
-      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      background: var(--surface-solid);
       border: 1px solid var(--line);
-      border-radius: 22px;
+      border-radius: var(--r-card);
       box-shadow: var(--shadow), var(--card-edge);
+      color: var(--ink);
       overflow: hidden;
     }
 
-    /* Clean Curved Video Viewport — ZERO overlays blocking the camera */
+    /* Video viewport: no overlays on the camera */
     .video-wrap {
       position: relative;
       flex: 1;
       min-height: 0;
-      border-radius: 16px;
-      background: #08080a;
+      border-radius: calc(var(--r-card) - 8px);
+      background: var(--media-bg);
       display: grid;
       place-items: center;
       overflow: hidden;
@@ -422,44 +460,44 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      color: #fafafa;
+      color: var(--media-ink);
       text-align: center;
       padding: 20px;
-      background: radial-gradient(ellipse at center, #18181b, #050507 75%);
+      background: var(--placeholder-glow);
     }
     .camera-placeholder svg { width: 40px; height: 40px; color: var(--accent); }
     .camera-placeholder strong { font-size: 16px; }
-    .camera-placeholder span { font-size: 13px; color: #a1a1aa; max-width: 30ch; }
+    .camera-placeholder span { font-size: 13px; color: var(--media-muted); max-width: 30ch; }
 
     .camera-controls {
       flex: 0 0 auto;
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 7px;
+      gap: 8px;
       padding: 0;
     }
     .ctrl-btn {
-      min-height: 42px;
+      min-height: 44px;
       border: 1px solid var(--line);
-      border-radius: 13px;
+      border-radius: var(--r-ctrl);
       background: var(--surface-solid);
       color: var(--ink);
-      padding: 6px 8px;
+      padding: 4px 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      font-size: 12px;
+      gap: 8px;
+      font-size: 13px;
       font-weight: 600;
     }
-    .ctrl-btn svg { width: 17px; height: 17px; flex: none; transition: transform 260ms var(--ease-spring), color 180ms var(--ease-out); }
+    .ctrl-btn svg { width: 17px; height: 17px; flex: none; transition: transform 260ms var(--ease-out), color 180ms var(--ease-out); }
     .ctrl-btn.is-active, .ctrl-btn.is-playing { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
-    .ctrl-btn.is-paused { background: rgba(245, 158, 11, 0.14); border-color: rgba(245, 158, 11, 0.45); color: var(--amber); }
+    .ctrl-btn.is-paused { background: var(--amber-soft); border-color: var(--amber-ring); color: var(--amber); }
     .ctrl-btn.is-paused svg { transform: scale(1.08); }
-    .ctrl-btn.is-muted { background: var(--red-soft); border-color: rgba(220, 38, 38, 0.35); color: var(--red); }
+    .ctrl-btn.is-muted { background: var(--red-soft); border-color: var(--red-ring); color: var(--red); }
     .ctrl-btn.is-muted svg { transform: scale(0.95); }
-    .ctrl-btn.is-flipped { background: rgba(14, 165, 233, 0.14); border-color: rgba(14, 165, 233, 0.42); color: #0284c7; }
-    :root[data-theme="dark"] .ctrl-btn.is-flipped { color: #38bdf8; }
+    .ctrl-btn.is-flipped { background: var(--sky-soft); border-color: var(--sky-ring); color: var(--sky-ink); }
+    :root[data-theme="dark"] .ctrl-btn.is-flipped { color: var(--sky-ink); }
     .ctrl-btn.is-flipped svg { transform: rotate(180deg); }
     .ctrl-btn.is-listening { background: var(--red-soft); border-color: var(--red); color: var(--red); animation: pulseGlow 1.4s ease-in-out infinite; }
     @keyframes pulseGlow { 50% { opacity: 0.72; } }
@@ -482,9 +520,10 @@
       backdrop-filter: blur(22px) saturate(140%);
       -webkit-backdrop-filter: blur(22px) saturate(140%);
       border: 1px solid var(--line);
-      border-radius: 16px;
+      border-radius: var(--r-card);
       box-shadow: var(--shadow), var(--card-edge);
-      padding: 18px 20px;
+      color: var(--ink);
+      padding: 20px 24px;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -492,69 +531,76 @@
     }
     .translation-card { justify-content: space-between; }
     .stage-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .stage-label { color: var(--muted); font-size: 11px; letter-spacing: 0.06em; font-weight: 700; display: flex; align-items: center; gap: 8px; }
-    .stage-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .stage-label { margin: 0; color: var(--ink); font-size: 14px; letter-spacing: -0.01em; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+    .stage-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: 0.5; transition: background-color 240ms var(--ease-out), opacity 240ms var(--ease-out); }
+    body.camera-live .stage-dot { background: var(--accent); opacity: 1; }
     .stage-dot.amber { background: var(--amber); }
-    .stage-tools { display: flex; align-items: center; gap: 6px; }
+    .stage-tools { display: flex; align-items: center; gap: 4px; }
     .mini-btn {
       min-height: 32px;
-      padding: 0 11px;
+      padding: 0 12px;
       border: 1px solid var(--line);
       border-radius: 999px;
       background: var(--surface-solid);
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 600;
       display: inline-flex;
       align-items: center;
       gap: 5px;
     }
-    .mini-btn:hover:not(:disabled) { color: var(--ink); background: var(--subtle); }
     .mini-btn.is-active { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
 
-    .hold-meter { background: var(--subtle); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 10px; }
-    .hold-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .hold-word { font-size: 12px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .hold-word.locking { color: var(--amber); font-weight: 700; }
-    .hold-score { font-size: 11px; font-weight: 600; color: var(--amber); flex: none; }
-    .hold-track { margin-top: 6px; height: 3px; width: 100%; border-radius: 999px; background: rgba(161, 161, 170, 0.22); overflow: hidden; }
-    .hold-bar { height: 100%; width: 100%; background: var(--amber); transform-origin: left center; transform: scaleX(0); transition: transform 80ms linear; }
+    .hold-meter { padding: 4px 0 0; }
+    .hold-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-height: 20px; }
+    .hold-word { font-size: 13px; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 200ms var(--ease-out); }
+    .hold-word.locking { color: var(--amber); font-weight: 600; }
+    .hold-score { font-size: 12px; font-weight: 600; color: var(--amber); flex: none; transition: color 200ms var(--ease-out); }
+    .hold-track { margin-top: 8px; height: 4px; width: 100%; border-radius: 4px; background: var(--track); overflow: hidden; }
+    .hold-bar { height: 100%; width: 100%; background: var(--amber); transform-origin: left center; transform: scaleX(0); transition: transform 80ms linear, background-color 200ms var(--ease-out); }
+    .hold-meter.is-matched .hold-bar { background: var(--accent); }
+    .hold-meter.is-matched .hold-word, .hold-meter.is-matched .hold-score { color: var(--accent); }
 
-    .sentence-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 6px 0; overflow-y: auto; }
+    .sentence-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; padding: 18px 0 8px; overflow-y: auto; overscroll-behavior: contain; }
     .translation-text {
-      font-size: clamp(22px, 2.5vw, 32px);
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      line-height: 1.25;
+      font-size: clamp(26px, 2.9vw, 42px);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.18;
+      text-wrap: pretty;
       color: var(--muted);
       overflow-wrap: anywhere;
       transition: color 180ms var(--ease-out), opacity 180ms var(--ease-out);
     }
     .translation-text.filled { color: var(--ink); }
-    .translation-text.pop { animation: signPop 280ms var(--ease-out); }
+    .translation-text.pop { animation: signPop 320ms var(--ease-out); }
     @keyframes signPop {
       0% { transform: scale(0.96) translateY(2px); opacity: 0.65; }
       100% { transform: scale(1) translateY(0); opacity: 1; }
     }
 
-    .word-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .word-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sentence-empty { margin: 0; max-width: 42ch; font-size: 14px; line-height: 1.5; color: var(--muted); }
+    .sentence-body:has(.translation-text.filled) .sentence-empty { display: none; }
     .word-chips:empty { display: none; }
     .word-chip {
       border: 1px solid var(--line);
       background: var(--subtle);
       color: var(--ink);
       border-radius: 999px;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
+      padding: 4px 12px;
+      min-height: 32px;
+      font-size: 13px;
+      font-weight: 500;
       display: inline-flex;
       align-items: center;
-      animation: chipIn 200ms var(--ease-out) both;
     }
+    .word-chip.enter { animation: chipIn 260ms var(--ease-out) both, chipFlash 900ms var(--ease-out) 120ms; }
+    @keyframes chipFlash { from { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); } }
     @keyframes chipIn { from { opacity: 0; transform: translateY(4px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
 
-    .translation-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-    .translation-sub { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+    .translation-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .translation-sub { font-size: 13px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
     .speak-primary {
       min-height: 44px;
       padding: 0 20px;
@@ -588,7 +634,7 @@
     .admin-title p { margin: 0; color: var(--muted); font-size: 12px; }
     .admin-actions { display: flex; align-items: center; gap: 4px; }
     .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; height: 100%; }
-    .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow), var(--card-edge); padding: 16px; min-width: 0; min-height: 0; overflow: hidden; }
+    .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-edge); padding: 16px; min-width: 0; min-height: 0; overflow: hidden; }
     .admin-card h2 { font-size: 14px; margin: 0 0 4px; }
     .admin-card .desc { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
 
@@ -606,7 +652,7 @@
       font-size: 14px;
       transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
     }
-    .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .field:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
     .field.range { padding: 0; border: 0; min-height: 30px; box-shadow: none; accent-color: var(--accent); }
     .pass-wrap { position: relative; display: flex; align-items: center; }
     .pass-wrap .field { padding-right: 46px; }
@@ -660,7 +706,7 @@
       font-weight: 600;
       min-height: 36px;
     }
-    .auth-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+    .auth-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: var(--raise); }
     .auth-pane[hidden] { display: none; }
 
     .oauth-stack { display: grid; grid-template-columns: 1fr; gap: 8px; margin-bottom: 12px; }
@@ -691,7 +737,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(5, 5, 7, 0.58);
+      background: var(--scrim);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
       display: flex;
@@ -709,7 +755,7 @@
       background: var(--surface-solid);
       border: 1px solid var(--line);
       border-radius: 22px;
-      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.34), var(--card-edge);
+      box-shadow: var(--modal-shadow), var(--card-edge);
       width: min(100%, 420px);
       max-height: 88dvh;
       overflow-y: auto;
@@ -721,7 +767,7 @@
     }
     .modal-backdrop.show .modal { transform: scale(1) translateY(0); opacity: 1; }
     .sheet-grabber { display: none; width: 38px; height: 4px; border-radius: 999px; background: var(--line); margin: -8px auto 14px; touch-action: none; }
-    .modal h2 { margin: 0 0 6px; font-size: 19px; letter-spacing: -0.02em; }
+    .modal h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.02em; text-wrap: balance; }
     .modal p { font-size: 13px; color: var(--muted); line-height: 1.5; margin: 0 0 14px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
     .error { font-size: 12px; color: var(--red); min-height: 18px; margin-top: 8px; line-height: 1.4; }
@@ -746,7 +792,7 @@
       flex: none;
       border: 1px solid var(--line);
       border-radius: 999px;
-      background: var(--subtle);
+      background: transparent;
       color: var(--ink);
       display: grid;
       place-items: center;
@@ -854,13 +900,14 @@
       border: 1px solid var(--line);
       color: var(--muted);
     }
+    .guide-badge:empty { display: none; }
     .guide-badge.accent { background: var(--accent-soft); border-color: var(--accent-ring); color: var(--accent); }
 
     .guide-canvas-box {
       position: relative;
       border-radius: 12px;
       overflow: hidden;
-      background: #090b0f;
+      background: var(--guide-stage);
       border: 1px solid var(--line);
       aspect-ratio: 380 / 310;
     }
@@ -871,9 +918,9 @@
       left: 8px;
       font-size: 10px;
       font-weight: 600;
-      color: #fafafa;
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--media-ink);
+      background: var(--media-scrim);
+      border: 1px solid var(--media-line);
       border-radius: 999px;
       padding: 3px 9px;
       backdrop-filter: blur(8px);
@@ -887,16 +934,16 @@
       gap: 8px;
       font-size: 10px;
       font-weight: 600;
-      color: #e4e4e7;
-      background: rgba(9, 11, 15, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--guide-ink);
+      background: var(--media-scrim);
+      border: 1px solid var(--media-line);
       border-radius: 999px;
       padding: 3px 8px;
       pointer-events: none;
     }
     .legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-    .legend-dot.right { background: #10b981; }
-    .legend-dot.left { background: #60a5fa; }
+    .legend-dot.right { background: var(--hand-right); }
+    .legend-dot.left { background: var(--hand-left); }
 
     .guide-scrub-row { display: flex; align-items: center; gap: 8px; }
     .guide-play-btn {
@@ -932,7 +979,7 @@
       padding: 4px 9px;
       transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 110ms var(--ease-out);
     }
-    .speed-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+    .speed-btn.active { background: var(--surface-solid); color: var(--ink); box-shadow: var(--raise); }
     .guide-mini-actions { display: flex; gap: 5px; }
 
     .guide-steps {
@@ -944,7 +991,7 @@
       flex-direction: column;
       gap: 6px;
     }
-    .guide-steps-head { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; color: var(--muted); }
+    .guide-steps-head { font-size: 12px; font-weight: 600; color: var(--muted); }
     .guide-step {
       display: flex;
       align-items: flex-start;
@@ -1000,7 +1047,7 @@
       color: var(--surface-solid);
       font-size: 13px;
       font-weight: 600;
-      padding: 11px 18px;
+      padding: 12px 20px;
       border-radius: 999px;
       z-index: 40;
       transition: transform 280ms var(--ease-drawer), opacity 220ms var(--ease-out);
@@ -1010,15 +1057,55 @@
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 
+    /* Live camera state: a ring on the viewport instead of any text over the video */
+    .video-wrap::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      border-radius: inherit;
+      box-shadow: inset 0 0 0 2px var(--accent);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 260ms var(--ease-out);
+    }
+    .camera-card.has-hands .video-wrap::after { opacity: 0.9; }
+    .camera-card video { opacity: 0; transition: opacity 320ms var(--ease-out); }
+    .camera-card.is-live video { opacity: 1; }
+    .camera-placeholder > * { animation: riseIn 360ms var(--ease-out) both; }
+    .camera-placeholder > :nth-child(2) { animation-delay: 40ms; }
+    .camera-placeholder > :nth-child(3) { animation-delay: 80ms; }
+    .camera-placeholder > :nth-child(4) { animation-delay: 120ms; }
+
+    /* One entrance on load, per panel */
+    .camera-card, .stage-card, .admin-card { animation: riseIn 420ms var(--ease-out) both; }
+    .conversation-panel .stage-card { animation-delay: 70ms; }
+    @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } }
+
     @media (min-width: 761px) {
       .user-layout { grid-template-columns: minmax(340px, 1.08fr) minmax(360px, 0.92fr); grid-template-rows: minmax(0, 1fr); gap: 16px; align-items: stretch; }
       .admin-layout { grid-template-columns: minmax(280px, 1.15fr) minmax(340px, 1fr); }
     }
 
     @media (min-width: 761px) and (max-width: 1023px) {
-      .user-layout { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .user-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
       .ctrl-label { display: none; }
     }
+
+    /* Tablet portrait: camera on top, transcript below, no page scroll */
+    @media (min-width: 761px) and (max-width: 1100px) and (orientation: portrait) {
+      .user-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.55fr) minmax(0, 1fr); gap: 14px; }
+      .ctrl-label { display: inline; }
+      .translation-text { font-size: clamp(24px, 3.6vw, 34px); }
+    }
+
+    /* Low-end devices: drop the live blur, it competes with the GPU tracker */
+    html[data-perf="low"] .topbar, html[data-perf="low"] .camera-card, html[data-perf="low"] .stage-card,
+    html[data-perf="low"] .admin-card, html[data-perf="low"] .modal-backdrop {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    html[data-perf="low"] .topbar, html[data-perf="low"] .camera-card, html[data-perf="low"] .stage-card, html[data-perf="low"] .admin-card { background: var(--surface-solid); }
 
     /* Smartphone: Balanced Native Split-Studio (Camera + Speech simultaneously visible) */
     @media (max-width: 760px) {
@@ -1026,43 +1113,47 @@
         height: auto;
         min-height: 100dvh;
         overflow-y: auto;
-        overflow-x: hidden;
+        overflow-x: clip;
         overscroll-behavior-y: auto;
         -webkit-overflow-scrolling: touch;
         touch-action: pan-y;
       }
-      .topbar { position: sticky; top: 0; height: calc(46px + var(--safe-top)); padding-left: calc(12px + var(--safe-left)); padding-right: calc(12px + var(--safe-right)); }
+      body { background-attachment: scroll; }
+      .topbar, .stage-card { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-solid); }
+      .topbar { position: sticky; top: 0; height: calc(52px + var(--safe-top)); padding-left: calc(12px + var(--safe-left)); padding-right: calc(12px + var(--safe-right)); }
       .brand { font-size: 19px; }
-      .nav-pill { min-height: 32px; padding: 0 10px; font-size: 11.5px; }
-      .menu-btn { width: 32px; height: 32px; border-radius: 9px; }
+      .nav-pill { min-height: 36px; padding: 0 12px; font-size: 12px; }
+      .menu-btn { width: 36px; height: 36px; border-radius: 12px; }
       main {
         height: auto;
-        min-height: calc(100dvh - 46px - var(--safe-top));
+        min-height: calc(100dvh - 52px - var(--safe-top));
         overflow: visible;
-        padding: 6px calc(8px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(8px + var(--safe-left));
+        padding: 8px calc(8px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(8px + var(--safe-left));
         touch-action: pan-y;
       }
       .page { height: auto; }
       .user-layout { display: flex; flex-direction: column; height: auto; gap: 8px; }
       .camera-slot, .camera-card { height: auto; touch-action: pan-y; }
-      .camera-card { border-radius: 22px; padding: 7px; gap: 7px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-solid); }
-      .video-wrap { flex: none; width: 100%; aspect-ratio: 9 / 16; max-height: 58dvh; min-height: 230px; border-radius: 17px; touch-action: pan-y; }
-      .camera-controls { gap: 6px; }
+      .camera-card { border-radius: var(--r-card); padding: 8px; gap: 8px; backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface-solid); }
+      .video-wrap { flex: none; width: 100%; aspect-ratio: 9 / 16; max-height: 58dvh; min-height: 230px; border-radius: 15px; touch-action: pan-y; }
+      .camera-controls { gap: 8px; }
       .ctrl-label { display: none; }
       .ctrl-btn { padding: 0; min-height: 40px; border-radius: 12px; }
       .ctrl-btn svg { width: 18px; height: 18px; }
       .conversation-panel { display: flex; flex-direction: column; gap: 8px; }
-      .stage-card { padding: 10px 12px; border-radius: 18px; gap: 6px; }
+      .stage-card { padding: 12px 16px 16px; border-radius: var(--r-card); gap: 8px; }
+      .stage-label { font-size: 13px; }
       .translation-card { min-height: 0; }
-      .mini-btn { min-height: 28px; padding: 0 9px; font-size: 10.5px; }
-      .hold-meter { padding: 5px 9px 6px; border-radius: 10px; }
-      .hold-word { font-size: 11px; }
-      .sentence-body { padding: 2px 0; gap: 5px; }
-      .translation-text { font-size: clamp(18px, 5vw, 22px); }
-      .word-chip { padding: 4px 9px; font-size: 11px; }
-      .translation-foot { padding-top: 6px; gap: 8px; }
-      .translation-sub { font-size: 11px; }
-      .speak-primary { min-height: 36px; padding: 0 14px; font-size: 12px; }
+      .mini-btn { min-height: 32px; padding: 0 12px; font-size: 12px; }
+      .hold-meter { padding: 0; }
+      .hold-word { font-size: 12px; }
+      .sentence-body { padding: 8px 0 4px; gap: 8px; }
+      .translation-text { font-size: clamp(20px, 5.6vw, 26px); }
+      .word-chip { padding: 4px 12px; min-height: 28px; font-size: 12px; }
+      .translation-foot { padding-top: 8px; gap: 8px; }
+      .translation-sub { font-size: 12px; }
+      .sentence-empty { display: none; }
+      .speak-primary { min-height: 40px; padding: 0 16px; font-size: 13px; }
       .field { font-size: 16px; }
       .guide-modal { overflow-y: auto; }
       .guide-body { grid-template-columns: 1fr; flex: 0 0 auto; overflow-y: visible; }
@@ -1072,7 +1163,7 @@
       .admin-grid { height: auto; }
       .sample-list { max-height: 320px; }
 
-      .modal-backdrop { align-items: flex-end; padding: 0; }
+      .modal-backdrop { align-items: flex-end; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
       .modal {
         width: 100%;
         max-height: 88dvh;
@@ -1087,7 +1178,7 @@
     }
 
     @media (max-width: 380px) {
-      .speak-primary { padding: 0 14px; font-size: 12px; }
+      .speak-primary { padding: 0 16px; font-size: 13px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1128,27 +1219,27 @@
         </div>
         <button class="menu-item" id="menuReply" type="button" role="menuitem">
           <span class="menu-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             <span>Hearing partner reply</span>
           </span>
           <span class="menu-item-badge mono" id="replyLangBadge">en-IN</span>
         </button>
         <button class="menu-item" id="menuProfile" type="button" role="menuitem">
           <span class="menu-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
             <span>Profile</span>
           </span>
           <span class="menu-item-badge" id="menuRoleBadge">Guest</span>
         </button>
         <button class="menu-item" id="menuLogin" type="button" role="menuitem">
           <span class="menu-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
             <span id="menuLoginLabel">Sign in / Register</span>
           </span>
         </button>
         <button class="menu-item" id="menuSettings" type="button" role="menuitem">
           <span class="menu-item-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             <span>Settings</span>
           </span>
         </button>
@@ -1157,11 +1248,11 @@
           <span class="theme-row-label">App mode</span>
           <div class="theme-seg" role="group" aria-label="Theme mode">
             <button type="button" class="seg-btn" id="themeLightBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
               Light
             </button>
             <button type="button" class="seg-btn" id="themeDarkBtn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.2 15.2A8.4 8.4 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"/></svg>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20.2 15.2A8.4 8.4 0 0 1 8.8 3.8 8.5 8.5 0 1 0 20.2 15.2Z"/></svg>
               Dark
             </button>
           </div>
@@ -1179,7 +1270,7 @@
               <video id="cameraVideo" autoplay muted playsinline></video>
               <canvas id="handOverlay" aria-hidden="true"></canvas>
               <div class="camera-placeholder" id="cameraPlaceholder">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>
                 <strong id="cameraMessage">Allow camera access</strong>
                 <span id="cameraSub">Video stays on your device. Nothing is recorded unless an admin saves a sample.</span>
                 <button class="primary-btn" id="enableCamera" type="button">Enable camera</button>
@@ -1187,19 +1278,19 @@
             </div>
             <div class="camera-controls">
               <button class="ctrl-btn" id="switchCamera" type="button" title="Switch camera" aria-label="Switch camera">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.4-3"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 1M4 17l2 1a7 7 0 0 0 12.4-3"/></svg>
                 <span class="ctrl-label">Flip</span>
               </button>
               <button class="ctrl-btn is-playing" id="cameraToggle" type="button" title="Pause or resume camera" aria-label="Pause or resume camera">
-                <svg id="cameraToggleIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                <svg aria-hidden="true" id="cameraToggleIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
                 <span class="ctrl-label" id="cameraToggleLabel">Pause</span>
               </button>
               <button class="ctrl-btn is-active" id="voiceToggle" type="button" title="Toggle automatic speech" aria-label="Toggle automatic speech">
-                <svg id="voiceIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/></svg>
+                <svg aria-hidden="true" id="voiceIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7"/></svg>
                 <span class="ctrl-label" id="voiceToggleLabel">Auto-speak</span>
               </button>
               <button class="ctrl-btn" id="micToggle" type="button" title="Hearing person speaks" aria-label="Start speech input">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
                 <span class="ctrl-label" id="micToggleLabel">Speak reply</span>
               </button>
             </div>
@@ -1209,7 +1300,7 @@
         <div class="conversation-panel">
           <section class="stage-card translation-card">
             <div class="stage-head">
-              <span class="stage-label"><i class="stage-dot"></i>SIGNED TO SPEECH</span>
+              <h2 class="stage-label"><span class="stage-dot" aria-hidden="true"></span>Signed to speech</h2>
               <div class="stage-tools">
                 <button class="mini-btn" id="copySentence" type="button" disabled>Copy</button>
                 <button class="mini-btn" id="undoWord" type="button" disabled>Undo</button>
@@ -1217,9 +1308,9 @@
               </div>
             </div>
 
-            <div class="hold-meter" aria-live="polite">
+            <div class="hold-meter" id="holdMeter" aria-live="polite">
               <div class="hold-top">
-                <span class="hold-word" id="holdWord">Ready — show a sign in the camera</span>
+                <span class="hold-word" id="holdWord">Ready. Show a sign to the camera</span>
                 <span class="hold-score" id="holdScore"></span>
               </div>
               <div class="hold-track"><div class="hold-bar" id="holdBar"></div></div>
@@ -1228,12 +1319,13 @@
             <div class="sentence-body">
               <div class="translation-text" id="sentenceText" aria-live="polite">Start signing</div>
               <div class="word-chips" id="wordChips" aria-label="Signed words"></div>
+              <p class="sentence-empty">Signed words build up here and are read aloud. Open the Sign Guide to practise any sign.</p>
             </div>
 
             <div class="translation-foot">
               <span class="translation-sub" id="translationSub">Hold a sign briefly until it locks into the sentence.</span>
               <button class="speak-primary" id="speakNow" type="button">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>
                 <span>Speak</span>
               </button>
             </div>
@@ -1298,13 +1390,13 @@
       <div class="modal-head">
         <h2 id="replyTitle">Hearing partner reply</h2>
         <button type="button" class="icon-close" id="replyClose" aria-label="Close reply dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
       <p>Speak or type a message so the signer can read your reply clearly.</p>
       <div class="reply-actions">
         <button class="secondary-btn" id="replyMicBtn" type="button">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
           <span id="replyMicLabel">Speak reply</span>
         </button>
         <button class="secondary-btn" id="replyTypeToggle" type="button">Type reply</button>
@@ -1348,7 +1440,7 @@
         <div class="pass-wrap">
           <input class="field" id="adminPass" type="password" autocomplete="current-password" required />
           <button type="button" class="pass-eye" id="togglePass" aria-label="Show password" title="Show password">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
         <div class="error" id="loginError" role="alert"></div>
@@ -1367,7 +1459,7 @@
         <div class="pass-wrap">
           <input class="field" id="regPass" type="password" autocomplete="new-password" minlength="8" required />
           <button type="button" class="pass-eye" id="toggleRegPass" aria-label="Show password" title="Show password">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
         <div class="error" id="regError" role="alert"></div>
@@ -1387,7 +1479,7 @@
       <p>Session status and local translator configuration on this device.</p>
       <div class="profile-summary">
         <div class="profile-row"><span>Account</span><strong id="profRole">Guest</strong></div>
-        <div class="profile-row"><span>Email</span><strong id="profEmail">—</strong></div>
+        <div class="profile-row"><span>Email</span><strong id="profEmail">Not set</strong></div>
         <div class="profile-row"><span>Custom samples</span><strong class="mono" id="profSamples">0</strong></div>
         <div class="profile-row"><span>Spoken language</span><strong class="mono" id="profLang">en-IN</strong></div>
         <div class="profile-row"><span>Hardware acceleration</span><strong id="profGpu">Checking…</strong></div>
@@ -1450,7 +1542,7 @@
           <p id="guideSubtitle">Browse all 262 Indian Sign Language signs with slow-paced animations and step-by-step instructions.</p>
         </div>
         <button type="button" class="icon-close" id="guideClose" aria-label="Close sign guide">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
@@ -1477,8 +1569,8 @@
             <div class="guide-preview-head">
               <span class="guide-word-title" id="guideWordTitle">Select a sign</span>
               <div class="guide-badges">
-                <span class="guide-badge" id="guideCategory">—</span>
-                <span class="guide-badge accent" id="guideHandBadge">—</span>
+                <span class="guide-badge" id="guideCategory"></span>
+                <span class="guide-badge accent" id="guideHandBadge"></span>
               </div>
             </div>
             <div class="guide-canvas-box">
@@ -1491,7 +1583,7 @@
             </div>
             <div class="guide-scrub-row">
               <button type="button" class="guide-play-btn" id="guidePlayBtn" aria-label="Pause animation" title="Play / Pause">
-                <svg id="guidePlayIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+                <svg aria-hidden="true" id="guidePlayIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
               </button>
               <input class="field range guide-scrub" id="guideScrub" type="range" min="0" max="100" value="0" aria-label="Animation progress" />
               <span class="mono" id="guideTimeLabel" style="font-size:11px;color:var(--muted);min-width:34px;text-align:right">0%</span>
@@ -1510,7 +1602,7 @@
           </div>
 
           <div class="guide-steps" aria-live="polite">
-            <div class="guide-steps-head">HOW TO SIGN</div>
+            <div class="guide-steps-head">How to sign</div>
             <div class="guide-step active" id="guideStep0">
               <span class="guide-step-num">1</span>
               <span id="guideStepText0">Select any sign to view instructions.</span>
@@ -1532,6 +1624,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=27"></script>
 </body>
 </html>

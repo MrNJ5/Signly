@@ -129,3 +129,26 @@ export function getOverlayDpr(devicePixelRatio = 1, isMobile = false) {
   const dpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
   return Math.min(isMobile ? 1.5 : 2, dpr);
 }
+
+// Device performance tiers. Capture size only applies when the camera starts;
+// the rest can drop at runtime when measured detect time shows the device is struggling.
+export const PERF_PROFILES = {
+  low: { captureWidth: 480, captureHeight: 360, maxFps: 24, detectorMax: 256, poseEvery: 8, overlayDpr: 1 },
+  mid: { captureWidth: 640, captureHeight: 480, maxFps: 30, detectorMax: 384, poseEvery: 5, overlayDpr: 1.5 },
+  high: { captureWidth: 1280, captureHeight: 720, maxFps: 60, detectorMax: 640, poseEvery: 2, overlayDpr: 2 },
+};
+
+export function initialPerfTier({ mobile = false, cores = 8 } = {}) {
+  const c = Number.isFinite(cores) && cores > 0 ? cores : 4;
+  if (mobile && c <= 4) return 'low';
+  if (mobile || c <= 4) return 'mid';
+  return 'high';
+}
+
+// Downgrade only, never upgrade, so the tier cannot flap while the user signs.
+export function nextPerfTier(tier, avgFrameMs) {
+  if (!Number.isFinite(avgFrameMs)) return tier;
+  if (tier === 'high' && avgFrameMs > 32) return 'mid';
+  if (tier === 'mid' && avgFrameMs > 48) return 'low';
+  return tier;
+}

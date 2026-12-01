@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, extractHolisticFrameFeatures, createSignStabilizer, createSentenceStore } from './lib/core.js';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr } from './lib/gpu.js';
+    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, extractHolisticFrameFeatures, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=27';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -15,7 +15,17 @@
     const overlay=$('handOverlay');
     const overlayCtx=overlay?(overlay.getContext('2d',{desynchronized:true})||overlay.getContext('2d')):null;
     let cameraOn = false, muted = false, detectorCallback = null, fallbackRaf = null, lastVideoTime = -1, lastDetectAt = 0, lastDetectMs = 0, lastMpTimestamp = 0, lastPoseMpTimestamp = 0, posePending = false, smoothedPoints = [null,null], smoothedPose = null, poseTick = 0;
-    const isMobileDevice = () => window.matchMedia('(max-width: 760px)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    // Cached: this was re-evaluated several times per video frame. iPadOS reports a desktop UA, so touch + coarse pointer counts too.
+    const narrowQuery = window.matchMedia('(max-width: 760px)'), coarseQuery = window.matchMedia('(pointer: coarse)');
+    const touchUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && coarseQuery.matches);
+    let mobileCached = narrowQuery.matches || touchUa;
+    narrowQuery.addEventListener?.('change', () => { mobileCached = narrowQuery.matches || touchUa; });
+    const isMobileDevice = () => mobileCached;
+    let perfTier = initialPerfTier({ mobile: touchUa || narrowQuery.matches, cores: navigator.hardwareConcurrency });
+    let perf = PERF_PROFILES[perfTier], frameCostEma = 0, frameCostSamples = 0;
+    document.documentElement.dataset.perf = perfTier;
+    let overlayW = 0, overlayH = 0;
+    if (overlay && 'ResizeObserver' in window) new ResizeObserver(([entry]) => { overlayW = entry.contentRect.width; overlayH = entry.contentRect.height; }).observe(overlay);
     const isMirrored = () => settings.mirror && facingMode === 'user';
     let samples = [], isRecording = false, isCountdown = false, captureFrames = [], countdownInterval = null, activeCapture = null, captureStartedAt = 0;
     let editId = null, pendingPrediction = '', pendingSince = 0, lastSpoken = '', lastSpokenAt = 0;
@@ -90,7 +100,7 @@
       $('menuRoleBadge').textContent=isAdminRole?'Admin':(currentUser?'Signed in':'Guest');
       $('menuLoginLabel').textContent=(isAuthenticated||isAdminRole)?'Sign out':'Sign in / Register';
       $('profRole').textContent=isAdminRole?`${displayName} (Admin)`:displayName;
-      $('profEmail').textContent=displayEmail || '—';
+      $('profEmail').textContent=displayEmail || 'Not set';
       $('profSamples').textContent=String(samples.length);
       $('profCloud').textContent=apiReady?'Connected':'Local only';
       const profGpu=$('profGpu');
@@ -108,14 +118,21 @@
       syncProfileUi();
     }
     function showPage(which){ $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
-    function showCameraError(title,sub){ $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent=title; $('cameraSub').textContent=sub; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Off'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
+    function showCameraError(title,sub){ handsShown=false; document.body.classList.remove('camera-live'); $('sharedCameraCard').classList.remove('is-live','has-hands'); $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent=title; $('cameraSub').textContent=sub; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Off'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
 
+    let holdState='';
     function updateHoldBar(word='',score='',progress=0,locking=false){
+      // Called every prediction tick; skip DOM writes when nothing changed.
+      const p=Math.max(0,Math.min(1,progress)).toFixed(3), key=`${word}|${score}|${p}|${locking}`;
+      if(key===holdState) return;
+      holdState=key;
       const hw=$('holdWord');
-      hw.textContent=word||'Ready — show a sign in the camera';
+      hw.textContent=word||'Ready. Show a sign to the camera';
       hw.classList.toggle('locking',locking);
+      $('holdMeter')?.classList.toggle('is-locking',locking);
+      $('holdMeter')?.classList.toggle('is-matched',!locking&&Number(p)>=1);
       $('holdScore').textContent=score;
-      $('holdBar').style.transform=`scaleX(${Math.max(0,Math.min(1,progress))})`;
+      $('holdBar').style.transform=`scaleX(${p})`;
     }
 
     async function startCamera(){
@@ -123,11 +140,10 @@
       try{
         if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback);if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf);detectorCallback=null;fallbackRaf=null;cameraOn=false;
         if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop());
-        const mobile=isMobileDevice();
         const baseConstraints={
-          width:{ideal:mobile?640:1280},
-          height:{ideal:mobile?480:720},
-          frameRate:{ideal:30,max:mobile?30:60}
+          width:{ideal:perf.captureWidth},
+          height:{ideal:perf.captureHeight},
+          frameRate:{ideal:Math.min(30,perf.maxFps),max:perf.maxFps}
         };
         try{
           cameraStream=await navigator.mediaDevices.getUserMedia({video:{...baseConstraints,facingMode:{exact:facingMode}},audio:false});
@@ -139,12 +155,12 @@
         const video=$('cameraVideo');
         video.style.transform=isMirrored()?'scaleX(-1)':'none';
         video.srcObject=cameraStream; await video.play(); cameraOn=true;
-        $('cameraPlaceholder').style.display='none'; $('cameraStatus')&&($('cameraStatus').textContent='Live'); $('cameraDot')?.classList.add('live'); syncCameraUi();
-        updateHoldBar('Ready — show a sign in the camera','',0,false);
+        $('cameraPlaceholder').style.display='none'; $('sharedCameraCard').classList.add('is-live'); document.body.classList.add('camera-live'); $('cameraStatus')&&($('cameraStatus').textContent='Live'); $('cameraDot')?.classList.add('live'); syncCameraUi();
+        updateHoldBar('Ready. Show a sign to the camera','',0,false);
         startDetection();
       }catch(err){ showCameraError(err.name==='NotAllowedError'?'Camera permission needed':'Camera not available', 'Allow camera access in your browser, then try again.'); }
     }
-    function stopCamera(){ cameraSessionId++; drawHand(null); cameraOn=false; if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback); if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf); detectorCallback=null;fallbackRaf=null; if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; $('cameraVideo').srcObject=null; $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent='Camera paused'; $('cameraSub').textContent='Turn the camera back on to translate signs.'; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Paused'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
+    function stopCamera(){ cameraSessionId++; drawHand(null); cameraOn=false; handsShown=false; document.body.classList.remove('camera-live'); $('sharedCameraCard').classList.remove('is-live','has-hands'); if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback); if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf); detectorCallback=null;fallbackRaf=null; if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; $('cameraVideo').srcObject=null; $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent='Camera paused'; $('cameraSub').textContent='Turn the camera back on to translate signs.'; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Paused'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
 
     async function initHands(){
       try{
@@ -297,6 +313,7 @@
       u.onend=u.onerror=()=>$('speakNow').classList.remove('speaking');
       speechSynthesis.speak(u);
     }
+    let renderedWordCount=0;
     function renderSentence(){
       const st=$('sentenceText'), chips=$('wordChips');
       const hasWords=sentence.words.length>0;
@@ -305,10 +322,12 @@
       $('copySentence').disabled=!hasWords;
       $('undoWord').disabled=!hasWords;
       $('clearSentence').disabled=!hasWords;
+      const grew=sentence.words.length>renderedWordCount;
+      renderedWordCount=sentence.words.length;
       chips.innerHTML='';
-      sentence.words.forEach(w=>{
+      sentence.words.forEach((w,i)=>{
         const btn=document.createElement('button');
-        btn.type='button'; btn.className='word-chip'; btn.textContent=w;
+        btn.type='button'; btn.className=grew&&i===sentence.words.length-1?'word-chip enter':'word-chip'; btn.textContent=w;
         btn.title=`Speak "${w}"`;
         btn.addEventListener('click',()=>{ if(!muted) speak(w); haptic(8); });
         chips.append(btn);
@@ -355,7 +374,8 @@
     function drawHand(hands){
       const ctx=overlayCtx||overlay?.getContext('2d');
       if(!ctx)return;
-      const w=overlay.clientWidth,h=overlay.clientHeight,dpr=getOverlayDpr(window.devicePixelRatio||1,isMobileDevice());
+      // ResizeObserver size avoids a forced layout read on every frame.
+      const w=overlayW||overlay.clientWidth,h=overlayH||overlay.clientHeight,dpr=Math.min(perf.overlayDpr,getOverlayDpr(window.devicePixelRatio||1,isMobileDevice()));
       if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr);}
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);if(!hands||!hands.some(Boolean))return;
       const video=$('cameraVideo'),vw=video.videoWidth||16,vh=video.videoHeight||9;
@@ -437,7 +457,7 @@
         }
       }else{
         const hint=stab.label?`${displayLabel(stab.label)} · ${stab.quality}%`:'Keep signing clearly';
-        updateHoldBar('Hands detected — keep signing',stab.label?`${stab.quality}%`:'',0,false);
+        updateHoldBar('Hands detected. Keep signing',stab.label?`${stab.quality}%`:'',0,false);
         $('translationSub').textContent=hint;
       }
     }
@@ -454,6 +474,8 @@
       updateSmoothedPose(poseLandmarks,rawHands.length>0);
       smoothedPoints=assignHandsAnatomical(rawHands,classes,smoothedPose,aspect);
       drawHand(smoothedPoints);
+      const handsNow=rawHands.length>0;
+      if(handsNow!==handsShown){ handsShown=handsNow; $('sharedCameraCard').classList.toggle('has-hands',handsNow); }
       const features=normalizeLandmarks(smoothedPoints);
       latestModelFrame=features?features.concat(handPositions(smoothedPoints)):null;
       const holisticFeat=extractHolisticFrameFeatures(smoothedPoints,smoothedPose,aspect);
@@ -485,18 +507,19 @@
             }
           }else{
             pendingPrediction='';
-            updateHoldBar('Hands detected — keep signing','',0,false);
+            updateHoldBar('Hands detected. Keep signing','',0,false);
             $('translationSub').textContent=wordModel?'Keep signing clearly…':(samples.length?'Keep signing clearly':'Loading sign model…');
           }
         }else if(!features&&!isRecording&&!isCountdown){
           holisticWindow.length=0;signStabilizer.reset();pendingPrediction='';
-          updateHoldBar('Ready — show a sign in the camera','',0,false);
+          updateHoldBar('Ready. Show a sign to the camera','',0,false);
           $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
         }
       }
     }
+    let handsShown=false, poseCostShare=0;
     function detectorSize(video){
-      const maxDim=isMobileDevice()?384:640;
+      const maxDim=perf.detectorMax;
       const vw=video.videoWidth||640,vh=video.videoHeight||480,scale=Math.min(1,maxDim/Math.max(vw,vh));
       return {width:Math.max(1,Math.round(vw*scale)),height:Math.max(1,Math.round(vh*scale))};
     }
@@ -526,8 +549,11 @@
         const handSrc=(handGpuActive&&!downscaleGpu)?video:ensureScaledCanvas();
         const result=handLandmarker.detectForVideo(handSrc,ts);
         poseTick++;
-        const poseEvery=mobile||lastDetectMs>24?5:2;
-        const wantPose=Boolean(poseLandmarker&&(poseTick%poseEvery===1||(result.landmarks?.length&&!smoothedPose)));
+        const poseEvery=Math.max(perf.poseEvery,lastDetectMs>24?5:1);
+        const handsFound=Boolean(result.landmarks?.length);
+        if(!handsFound) poseCostShare=0;
+        // Pose only feeds features while hands are visible; skipping it when idle saves heat and battery on phones.
+        const wantPose=Boolean(poseLandmarker&&handsFound&&(poseTick%poseEvery===1||!smoothedPose));
         let poseRes=null;
         if(wantPose&&!mobile){
           const poseTs=Math.max(lastPoseMpTimestamp+1,ts);
@@ -538,20 +564,34 @@
         if(wantPose&&mobile&&!posePending){
           posePending=true;
           const session=cameraSessionId;
-          setTimeout(()=>{
+          // Run pose in idle time between frames so it does not delay the next hand result.
+          const runPose=()=>{
             posePending=false;
             if(!cameraOn||session!==cameraSessionId||!poseLandmarker||video.readyState<2)return;
+            const p0=performance.now();
             try{
               const poseTs=Math.max(lastPoseMpTimestamp+1,Math.round(performance.now()));
               lastPoseMpTimestamp=poseTs;
               const src=(poseGpuActive&&!shouldDownscaleForGpu(video,true))?video:ensureScaledCanvas();
               const asyncPose=poseLandmarker.detectForVideo(src,poseTs);
-              updateSmoothedPose(asyncPose?.landmarks||null,Boolean(result.landmarks?.length));
+              updateSmoothedPose(asyncPose?.landmarks||null,handsFound);
             }catch{}
-          },0);
+            poseCostShare=(performance.now()-p0)/poseEvery;
+          };
+          if(window.requestIdleCallback) requestIdleCallback(runPose,{timeout:60}); else setTimeout(runPose,0);
         }
       }catch(err){ console.warn('Detection frame skipped',err); }
-      finally{ lastDetectMs=performance.now()-t0; }
+      finally{ lastDetectMs=performance.now()-t0; trackFrameCost(lastDetectMs+(mobile?poseCostShare:0)); }
+    }
+    // Rolling detect cost; after enough samples, drop to a lighter tier if the device cannot keep up (also catches thermal throttling).
+    function trackFrameCost(ms){
+      frameCostEma=frameCostSamples?frameCostEma*0.92+ms*0.08:ms;
+      if(++frameCostSamples<90||frameCostSamples%30) return;
+      const next=nextPerfTier(perfTier,frameCostEma);
+      if(next!==perfTier){
+        perfTier=next; perf=PERF_PROFILES[next]; document.documentElement.dataset.perf=next;
+        frameCostSamples=0;
+      }
     }
     function startDetection(){
       drawHand(null);const video=$('cameraVideo');lastVideoTime=-1;lastDetectAt=0;lastPredictionAt=0;lastHolisticSampleAt=0;posePending=false;inferenceBusy=false;inferenceReqId++;smoothedPoints=[null,null];smoothedPose=null;holisticWindow.length=0;signStabilizer.reset();
@@ -770,7 +810,7 @@
       haptic(8);
       setTimeout(()=>{ $('copySentence').textContent='Copy'; },1400);
     });
-    window.addEventListener('offline',()=>toast('Offline mode — on-device translation active'));
+    window.addEventListener('offline',()=>toast('Offline. Translation still runs on this device'));
     window.addEventListener('online',()=>toast('Back online'));
     $('undoWord').addEventListener('click',()=>{ if(sentence.undo()){ renderSentence(); haptic(8); } });
     $('clearSentence').addEventListener('click',()=>{ sentence.clear(); renderSentence(); $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.'; haptic(8); });
@@ -1294,7 +1334,7 @@
     // Theme Mode Controller
     const savedTheme=localStorage.getItem('signbridge.theme');
     function applyTheme(dark){
-      document.body.classList.toggle('dark',dark);
+      document.body.classList.toggle('dark',dark); document.documentElement.dataset.theme=dark?'dark':'light';
       localStorage.setItem('signbridge.theme',dark?'dark':'light');
       document.querySelector('meta[name="theme-color"]').content=dark?'#050507':'#f6f7f9';
       $('themeLightBtn').classList.toggle('active',!dark);

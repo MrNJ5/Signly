@@ -1,9 +1,11 @@
-const CACHE = 'signly-v33';
+const CACHE = 'signly-v34';
 const CORE = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=26',
+  './app.js?v=27',
+  './lib/core.js?v=27',
+  './lib/gpu.js?v=27',
   './lib/core.js',
   './lib/gpu.js',
   './lib/inference-worker.js',

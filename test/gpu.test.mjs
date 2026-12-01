@@ -120,3 +120,24 @@ test('isSafariBefore17 detects Safari <17 only', () => {
   assert.equal(isSafariBefore17('Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/124.0.6367.88 Mobile/15E148 Safari/604.1'), false);
   assert.equal(isSafariBefore17('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'), false);
 });
+
+test('initialPerfTier picks low for small mobiles, mid for mobiles or weak desktops, high otherwise', async () => {
+  const { initialPerfTier } = await import('../www/lib/gpu.js');
+  assert.equal(initialPerfTier({ mobile: true, cores: 4 }), 'low');
+  assert.equal(initialPerfTier({ mobile: true, cores: 8 }), 'mid');
+  assert.equal(initialPerfTier({ mobile: false, cores: 2 }), 'mid');
+  assert.equal(initialPerfTier({ mobile: false, cores: 12 }), 'high');
+  assert.equal(initialPerfTier({ mobile: true, cores: undefined }), 'mid');
+  assert.equal(initialPerfTier({ mobile: true, cores: 0 }), 'low');
+});
+
+test('nextPerfTier only downgrades when average frame cost is too high', async () => {
+  const { nextPerfTier, PERF_PROFILES } = await import('../www/lib/gpu.js');
+  assert.equal(nextPerfTier('high', 20), 'high');
+  assert.equal(nextPerfTier('high', 40), 'mid');
+  assert.equal(nextPerfTier('mid', 40), 'mid');
+  assert.equal(nextPerfTier('mid', 60), 'low');
+  assert.equal(nextPerfTier('low', 200), 'low');
+  assert.equal(nextPerfTier('mid', NaN), 'mid');
+  for (const p of Object.values(PERF_PROFILES)) assert.ok(p.detectorMax > 0 && p.poseEvery >= 1);
+});
