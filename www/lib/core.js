@@ -413,6 +413,92 @@ export function extractHolisticFrameFeatures(hands, pose = null, aspect = DEFAUL
   return out;
 }
 
+// Live landmark pipeline: pose EMA, anatomical hand slots, hand EMA, timed sampling into the model window.
+// training/replay.py mirrors this function line for line; test/replay_fixture.json keeps them equal.
+export const POSE_EMA_PREV = 0.25;
+export const HAND_EMA_PREV = 0.16;
+export function createLandmarkPipeline({ sampleMs = 62, window = 32 } = {}) {
+  let pose = null;
+  let hands = [null, null];
+  let frames = [];
+  let lastSampleAt = -Infinity;
+  const ema = (prev, raw, a) => raw.map((p, j) => ({
+    x: prev[j].x * a + p.x * (1 - a),
+    y: prev[j].y * a + p.y * (1 - a),
+    z: prev[j].z * a + p.z * (1 - a),
+  }));
+
+  function updatePose(poseLandmarks, hasHands) {
+    if (poseLandmarks?.length) {
+      const raw = poseLandmarks[0];
+      pose = pose ? ema(pose, raw, POSE_EMA_PREV) : raw.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    } else if (!hasHands) {
+      pose = null;
+    }
+  }
+
+  function assignHands(rawHands, handedness, aspect) {
+    const next = [null, null];
+    if (!rawHands.length) return next;
+    const smoothSlot = (slot, raw) => {
+      const prev = hands[slot];
+      next[slot] = prev ? ema(prev, raw, HAND_EMA_PREV) : raw.map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    };
+    const hasPoseWrists = pose && pose.length >= 17 && Number.isFinite(pose[15]?.x) && Number.isFinite(pose[16]?.x);
+    if (hasPoseWrists) {
+      const d2 = (h, pi) => Math.hypot((h[0].x - pose[pi].x) * aspect, h[0].y - pose[pi].y);
+      if (rawHands.length === 1) {
+        const dL = d2(rawHands[0], 15), dR = d2(rawHands[0], 16);
+        if (Math.min(dL, dR) < 0.38) {
+          smoothSlot(dL <= dR ? 0 : 1, rawHands[0]);
+          return next;
+        }
+      } else {
+        const h0 = rawHands[0], h1 = rawHands[1];
+        const cost01 = d2(h0, 15) + d2(h1, 16);
+        const cost10 = d2(h0, 16) + d2(h1, 15);
+        if (Math.min(cost01, cost10) < 0.75) {
+          if (cost01 <= cost10) { smoothSlot(0, h0); smoothSlot(1, h1); }
+          else { smoothSlot(0, h1); smoothSlot(1, h0); }
+          return next;
+        }
+      }
+    }
+    // Unmirrored frames: MediaPipe "Right" is the signer's left hand (slot 0).
+    rawHands.slice(0, 2).forEach((raw, i) => {
+      const c = handedness?.[i]?.[0];
+      const category = c?.categoryName || c?.displayName || c?.category_name || '';
+      let slot = /right/i.test(category) ? 0 : /left/i.test(category) ? 1 : (i === 0 ? 1 : 0);
+      if (next[slot] !== null) slot = slot === 0 ? 1 : 0;
+      smoothSlot(slot, raw);
+    });
+    return next;
+  }
+
+  return {
+    updatePose,
+    step(rawHands, handedness, poseLandmarks, aspect, nowMs) {
+      const raw = rawHands || [];
+      updatePose(poseLandmarks, raw.length > 0);
+      hands = assignHands(raw, handedness, aspect);
+      const feature = extractHolisticFrameFeatures(hands, pose, aspect);
+      let pushed = false;
+      if (feature && nowMs - lastSampleAt >= sampleMs) {
+        lastSampleAt = nowMs;
+        frames.push(feature);
+        if (frames.length > window) frames.shift();
+        pushed = true;
+      }
+      return { hands, pose, feature, pushed };
+    },
+    get hands() { return hands; },
+    get pose() { return pose; },
+    window() { return frames; },
+    clearWindow() { frames = []; },
+    reset() { pose = null; hands = [null, null]; frames = []; lastSampleAt = -Infinity; },
+  };
+}
+
 export function sequenceToTensor(frames, window = 36) {
   const n = frames?.length || 0;
   const out = Array.from({ length: window }, () => new Float32Array(HOLISTIC_STATIC_DIM * 2));

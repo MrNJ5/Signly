@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { normalizeOneHand, normalizeLandmarks, handPositions, distance, predict, prepareModel, predictModel, prepareConvModel, predictConvModel, extractHolisticFrameFeatures, sequenceToTensor, prepareSequenceModel, predictSequenceModel, createSignStabilizer, createSentenceStore } from '../www/lib/core.js';
+import { normalizeOneHand, normalizeLandmarks, handPositions, distance, predict, prepareModel, predictModel, prepareConvModel, predictConvModel, extractHolisticFrameFeatures, sequenceToTensor, prepareSequenceModel, predictSequenceModel, createSignStabilizer, createSentenceStore, createLandmarkPipeline } from '../www/lib/core.js';
 
 const here = new URL('./', import.meta.url);
 
@@ -222,4 +222,23 @@ test('sentence store caps its length', () => {
   const store = createSentenceStore({ limit: 3, cooldownMs: 0 });
   ['a', 'b', 'c', 'd'].forEach((word, i) => store.add(word, i * 10));
   assert.deepEqual(store.words, ['b', 'c', 'd']);
+});
+
+test('landmark pipeline matches training/replay.py on real clips', () => {
+  const fixture = JSON.parse(readFileSync(new URL('replay_fixture.json', here), 'utf8'));
+  assert.ok(fixture.cases.length >= 3);
+  for (const c of fixture.cases) {
+    const pipe = createLandmarkPipeline();
+    let pushed = 0;
+    for (const [i, f] of c.frames.entries()) {
+      const r = pipe.step(f.hands, f.handedness, f.pose, f.aspect, f.t);
+      assert.equal(r.pushed, f.feature !== null, `${c.file} frame ${i} push mismatch`);
+      if (!r.pushed) continue;
+      pushed++;
+      for (let k = 0; k < f.feature.length; k++) {
+        assert.ok(Math.abs(r.feature[k] - f.feature[k]) <= 1e-4, `${c.file} frame ${i} dim ${k}: ${r.feature[k]} vs ${f.feature[k]}`);
+      }
+    }
+    assert.ok(pushed >= 10, `${c.file} pushed only ${pushed}`);
+  }
 });

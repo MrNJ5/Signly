@@ -1,4 +1,4 @@
-    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, extractHolisticFrameFeatures, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
+    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
     import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=27';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
@@ -29,7 +29,7 @@
     const isMirrored = () => settings.mirror && facingMode === 'user';
     let samples = [], isRecording = false, isCountdown = false, captureFrames = [], countdownInterval = null, activeCapture = null, captureStartedAt = 0;
     let editId = null, pendingPrediction = '', pendingSince = 0, lastSpoken = '', lastSpokenAt = 0;
-    let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, holisticWindow = [], lastHolisticSampleAt = 0, signStabilizer = createSignStabilizer(), latestModelFrame = null;
+    let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, landmarkPipeline = createLandmarkPipeline(), signStabilizer = createSignStabilizer(), latestModelFrame = null;
     let guideData = null, guideCategories = ['All'], activeGuideCategory = 'All', activeGuideKey = '', guidePlaying = true, guideSpeed = 0.65, guideMirror = true, guideProgress = 0, guideLoopPauseUntil = 0, guideLastTick = 0, guideRaf = null;
     // /api/samples is the shared library (Cloudflare D1). Local IndexedDB is the offline cache.
     let apiReady = false, isAuthenticated = false, currentUser = null, oauthProviders = { google: false };
@@ -270,7 +270,7 @@
           if(msg.type==='result'){
             if(msg.id!==inferenceReqId) return;
             inferenceBusy=false;
-            if(!cameraOn||isRecording||isCountdown||!holisticWindow.length) return;
+            if(!cameraOn||isRecording||isCountdown||!landmarkPipeline.window().length) return;
             handleSequencePrediction(msg.pred,performance.now());
           }
         });
@@ -405,42 +405,6 @@
         lockMs: Math.round(280 + (s - 0.60) * 450),
       };
     }
-    function assignHandsAnatomical(rawHands,classes,pose,aspect){
-      const next=[null,null];
-      if(!rawHands.length) return next;
-      const smoothSlot=(slot,raw)=>{
-        const previous=smoothedPoints[slot];
-        next[slot]=previous?raw.map((p,j)=>({x:previous[j].x*.16+p.x*.84,y:previous[j].y*.16+p.y*.84,z:previous[j].z*.16+p.z*.84})):raw.map(p=>({...p}));
-      };
-      const hasPoseWrists=pose&&pose.length>=17&&Number.isFinite(pose[15]?.x)&&Number.isFinite(pose[16]?.x);
-      if(hasPoseWrists){
-        const d2=(h,pi)=>Math.hypot((h[0].x-pose[pi].x)*aspect,h[0].y-pose[pi].y);
-        if(rawHands.length===1){
-          const dL=d2(rawHands[0],15), dR=d2(rawHands[0],16);
-          if(Math.min(dL,dR)<0.38){
-            smoothSlot(dL<=dR?0:1,rawHands[0]);
-            return next;
-          }
-        }else{
-          const h0=rawHands[0],h1=rawHands[1];
-          const cost01=d2(h0,15)+d2(h1,16);
-          const cost10=d2(h0,16)+d2(h1,15);
-          if(Math.min(cost01,cost10)<0.75){
-            if(cost01<=cost10){ smoothSlot(0,h0); smoothSlot(1,h1); }
-            else { smoothSlot(0,h1); smoothSlot(1,h0); }
-            return next;
-          }
-        }
-      }
-      // Unmirrored canvas -> MediaPipe HandLandmarker swaps Left/Right vs anatomical signer slots
-      rawHands.slice(0,2).forEach((raw,i)=>{
-        const category=classes[i]?.[0]?.categoryName||classes[i]?.[0]?.displayName||classes[i]?.[0]?.category_name||'';
-        let slot=/right/i.test(category)?0:/left/i.test(category)?1:(i===0?1:0);
-        if(next[slot]!==null) slot=slot===0?1:0;
-        smoothSlot(slot,raw);
-      });
-      return next;
-    }
     function handleSequencePrediction(pred,now){
       if(!wordModel) return;
       const stab=pred?signStabilizer.step(pred.probs,wordModel.labels,wordModel.backgroundLabel,now,stabilizerOverrides()):{state:'uncertain',quality:0,progress:0};
@@ -461,29 +425,15 @@
         $('translationSub').textContent=hint;
       }
     }
-    function updateSmoothedPose(poseLandmarks,hasHands){
-      if(poseLandmarks?.length){
-        const rawP=poseLandmarks[0];
-        smoothedPose=smoothedPose?rawP.map((p,j)=>({x:smoothedPose[j].x*.25+p.x*.75,y:smoothedPose[j].y*.25+p.y*.75,z:smoothedPose[j].z*.25+p.z*.75})):rawP.map(p=>({...p}));
-      }else if(!hasHands){
-        smoothedPose=null;
-      }
-    }
     function applyLandmarkResult(rawHands,classes,poseLandmarks,aspect,now){
       if(!cameraOn)return;
-      updateSmoothedPose(poseLandmarks,rawHands.length>0);
-      smoothedPoints=assignHandsAnatomical(rawHands,classes,smoothedPose,aspect);
+      const piped=landmarkPipeline.step(rawHands,classes,poseLandmarks,aspect,now);
+      smoothedPoints=piped.hands;smoothedPose=piped.pose;
       drawHand(smoothedPoints);
       const handsNow=rawHands.length>0;
       if(handsNow!==handsShown){ handsShown=handsNow; $('sharedCameraCard').classList.toggle('has-hands',handsNow); }
       const features=normalizeLandmarks(smoothedPoints);
       latestModelFrame=features?features.concat(handPositions(smoothedPoints)):null;
-      const holisticFeat=extractHolisticFrameFeatures(smoothedPoints,smoothedPose,aspect);
-      if(holisticFeat&&now-lastHolisticSampleAt>=62){
-        lastHolisticSampleAt=now;
-        holisticWindow.push(holisticFeat);
-        if(holisticWindow.length>32) holisticWindow.shift();
-      }
       if(isRecording&&features){
         captureFrames.push(features);
         const elapsed=((performance.now()-captureStartedAt)/1000).toFixed(1);
@@ -495,14 +445,14 @@
           const customFound=samples.length?predict(samples,features,settings.threshold):null;
           if(customFound&&(!wordModel||customFound.quality>=52)){
             updateTranslation(customFound.label.replace(/_/g,' '),customFound.quality);
-          }else if(USE_TRAINED_MODEL&&wordModel&&holisticWindow.length>=14){
+          }else if(USE_TRAINED_MODEL&&wordModel&&landmarkPipeline.window().length>=14){
             if(inferenceWorker&&wordModelReady){
               if(!inferenceBusy){
                 inferenceBusy=true;
-                inferenceWorker.postMessage({type:'predict',id:++inferenceReqId,frames:holisticWindow});
+                inferenceWorker.postMessage({type:'predict',id:++inferenceReqId,frames:landmarkPipeline.window()});
               }
             }else{
-              const pred=predictSequenceModel(wordModel,holisticWindow,{returnProbs:true});
+              const pred=predictSequenceModel(wordModel,landmarkPipeline.window(),{returnProbs:true});
               handleSequencePrediction(pred,now);
             }
           }else{
@@ -511,7 +461,7 @@
             $('translationSub').textContent=wordModel?'Keep signing clearly…':(samples.length?'Keep signing clearly':'Loading sign model…');
           }
         }else if(!features&&!isRecording&&!isCountdown){
-          holisticWindow.length=0;signStabilizer.reset();pendingPrediction='';
+          landmarkPipeline.clearWindow();signStabilizer.reset();pendingPrediction='';
           updateHoldBar('Ready. Show a sign to the camera','',0,false);
           $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
         }
@@ -574,7 +524,7 @@
               lastPoseMpTimestamp=poseTs;
               const src=(poseGpuActive&&!shouldDownscaleForGpu(video,true))?video:ensureScaledCanvas();
               const asyncPose=poseLandmarker.detectForVideo(src,poseTs);
-              updateSmoothedPose(asyncPose?.landmarks||null,handsFound);
+              landmarkPipeline.updatePose(asyncPose?.landmarks||null,handsFound);smoothedPose=landmarkPipeline.pose;
             }catch{}
             poseCostShare=(performance.now()-p0)/poseEvery;
           };
@@ -594,7 +544,7 @@
       }
     }
     function startDetection(){
-      drawHand(null);const video=$('cameraVideo');lastVideoTime=-1;lastDetectAt=0;lastPredictionAt=0;lastHolisticSampleAt=0;posePending=false;inferenceBusy=false;inferenceReqId++;smoothedPoints=[null,null];smoothedPose=null;holisticWindow.length=0;signStabilizer.reset();
+      drawHand(null);const video=$('cameraVideo');lastVideoTime=-1;lastDetectAt=0;lastPredictionAt=0;posePending=false;inferenceBusy=false;inferenceReqId++;smoothedPoints=[null,null];smoothedPose=null;landmarkPipeline.reset();signStabilizer.reset();
       const loop=(now,metadata)=>{if(!cameraOn)return;processVideoFrame(now,metadata);if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));};
       if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));
     }
