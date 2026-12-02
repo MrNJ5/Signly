@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=27';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=28';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=28';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -264,7 +264,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=28',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -454,6 +454,7 @@
       const handsNow=rawHands.length>0;
       if(handsNow!==handsShown){ handsShown=handsNow; $('sharedCameraCard').classList.toggle('has-hands',handsNow); }
       const features=normalizeLandmarks(smoothedPoints);
+      if(features) lastHandsAt=now;
       if(isRecording&&piped.pushed){
         captureFrames.push(Array.from(piped.feature,v=>Math.round(v*1e5)/1e5));
         const elapsed=((performance.now()-captureStartedAt)/1000).toFixed(1);
@@ -478,14 +479,16 @@
             updateHoldBar('Hands detected. Keep signing','',0,false);
             $('translationSub').textContent=wordModel?'Keep signing clearly…':'Loading sign model…';
           }
-        }else if(!features&&!isRecording&&!isCountdown){
+        }else if(!features&&!isRecording&&!isCountdown&&now-lastHandsAt>=HAND_LOSS_RESET_MS){
+          // A missed detection frame is common; only a sustained absence ends the sign (training never resets on brief gaps).
           landmarkPipeline.clearWindow();signStabilizer.reset();pendingPrediction='';renderGuesses(null);
           updateHoldBar('Ready. Show a sign to the camera','',0,false);
           $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
         }
       }
     }
-    let handsShown=false, poseCostShare=0;
+    let handsShown=false, poseCostShare=0, lastHandsAt=-Infinity;
+    const HAND_LOSS_RESET_MS=400;
     function detectorSize(video){
       const maxDim=perf.detectorMax;
       const vw=video.videoWidth||640,vh=video.videoHeight||480,scale=Math.min(1,maxDim/Math.max(vw,vh));

@@ -45,6 +45,7 @@ OUT_STREAM = ROOT / "test" / "stream_fixture.json"
 BG_LABEL = "__background__"
 WINDOW = 32
 MIN_FRAMES = 14  # app.js waits for 14 sampled frames before predicting
+SPLICE_HEAD_MAX = 8  # background transitions show at most this many frames of the next word
 # (name, replay kwargs, training sampling weight)
 VARIANTS = [
     ("pose2", {"pose_every": 2}, 0.34),
@@ -201,7 +202,10 @@ class WindowDataset(Dataset):
             target = max(6, int(round(len(seq) * factor)))
             idx = np.linspace(0, len(seq) - 1, target).round().astype(np.int64)
             seq = seq[idx]
-        seq = self._window(seq).copy()
+        seq = self._window(seq)
+        if len(seq) >= MIN_FRAMES and random.random() < 0.3:
+            seq = self._with_previous_sign(seq)
+        seq = seq.copy()
         if len(seq) > 10 and random.random() < 0.25:  # single-frame tracking glitch
             t = random.randrange(len(seq))
             side = random.randrange(2)
@@ -210,6 +214,17 @@ class WindowDataset(Dataset):
             seq[:, :193] += np.random.normal(0.0, 0.02, size=(len(seq), 193)).astype(np.float32)
         zero_absent(seq)
         return seq
+
+    def _with_previous_sign(self, seq: np.ndarray) -> np.ndarray:
+        """Continuous signing: the window still holds the end of the previous word. The new word keeps
+        >= MIN_FRAMES frames; background splices keep the new word's head at <= SPLICE_HEAD_MAX."""
+        other = self._variant_seq(random.randrange(len(self.clip_ids)))
+        tail = other[-random.randint(3, 12):]
+        steps = random.randint(2, 5)
+        alphas = np.linspace(0.2, 0.8, steps, dtype=np.float32)[:, None]
+        bridge = (1 - alphas) * tail[-1:] + alphas * seq[:1]
+        bridge[:, 193:196] = (bridge[:, 193:196] >= 0.5).astype(np.float32)
+        return np.concatenate([tail, bridge, seq])[-WINDOW:]
 
     def _background(self) -> np.ndarray:
         kind = random.random()
@@ -224,7 +239,7 @@ class WindowDataset(Dataset):
             while self.labels[a] == self.labels[b]:
                 b = random.randrange(len(self.clip_ids))
             fa, fb = self._variant_seq(a), self._variant_seq(b)
-            la, lb = min(len(fa), random.randint(5, 12)), min(len(fb), random.randint(5, 12))
+            la, lb = min(len(fa), random.randint(5, 14)), min(len(fb), random.randint(3, SPLICE_HEAD_MAX))
             tail, head = fa[-la:], fb[:lb]
             steps = random.randint(3, 6)
             alphas = np.linspace(0.15, 0.85, steps, dtype=np.float32)[:, None]
@@ -302,6 +317,27 @@ def evaluate(model, feats_v, clip_ids, labels, mean, std, bg_idx, all_labels) ->
         "perWord": {w: round(c / t, 3) for w, (c, t) in sorted(per_word.items())},
         "topConfusions": [{"actual": a, "predicted": b, "count": n} for (a, b), n in confusions.most_common(15)],
     }
+
+
+def stream_eval(model, feats_v, clip_ids, labels, mean, std, bg_idx, seed: int = 7, pairs: int = 400) -> dict:
+    """Back-to-back test clips (no pause): is word B recognised (p>=0.5) during its own frames, and
+    does any third word (neither A nor B) fire with p>=0.5 anywhere in the pair?"""
+    rng = random.Random(seed)
+    hit = false = 0
+    for _ in range(pairs):
+        a, b = rng.sample(range(len(clip_ids)), 2)
+        fa, fb = feats_v[clip_ids[a]], feats_v[clip_ids[b]]
+        if len(fa) < 4 or len(fb) < 4 or labels[a] == labels[b]:
+            continue
+        seq = np.concatenate([fa, fb])
+        ends = list(range(MIN_FRAMES, len(seq) + 1))
+        probs = predict_batch(model, [normalize(seq[max(0, e - WINDOW):e], mean, std) for e in ends])
+        top, conf = probs.argmax(1), probs.max(1)
+        in_b = np.array([e > len(fa) for e in ends])
+        hit += int(np.any(in_b & (top == labels[b]) & (conf >= 0.5)))
+        false += int(np.any((top != labels[a]) & (top != labels[b]) & (top != bg_idx) & (conf >= 0.5)))
+    n = max(1, pairs)
+    return {"pairs": pairs, "secondWordRecognised": round(hit / n, 4), "falseThirdWord": round(false / n, 4)}
 
 
 def bg_rejection(model, ds: WindowDataset, mean, std, bg_idx, n: int = 400) -> float:
@@ -435,16 +471,19 @@ def main() -> None:
         "testPose8": evaluate(final, feats[2], test_ids, test_y, mean, std, bg_idx, all_labels),
         "testMirror": evaluate(final, feats[4], test_ids, test_y, mean, std, bg_idx, all_labels),
         "backgroundRejection": bg_rejection(final, train_ds, mean, std, bg_idx),
+        "testStream": stream_eval(final, feats[0], test_ids, test_y, mean, std, bg_idx),
         "split": {k: [clips_u[i]["member"] for i in v] for k, v in split.items()},
     }
     REPORTS.mkdir(parents=True, exist_ok=True)
     rpath = REPORTS / f"train-{datetime.now():%Y%m%d-%H%M}-{args.device}.json"
     rpath.write_text(json.dumps(report, indent=1), encoding="utf-8")
+    torch.save({"state": best_state, "mean": mean, "std": std, "labels": all_labels}, rpath.with_suffix(".pt"))
     for k in ("val", "test", "testNoPose", "testPose8", "testMirror"):
         r = report[k]
         print(f"{k:11s} top1={r['top1']:.4f} strict={r['strictTop1']:.4f} top3={r['top3']:.4f} "
               f"bestWindow={r['bestWindowTop1']:.4f}")
     print(f"Background rejection: {report['backgroundRejection']:.4f}  median step {report['medianStepMs']} ms")
+    print(f"Continuous stream: {report['testStream']}")
     weakest = sorted(report["test"]["perWord"].items(), key=lambda kv: kv[1])[:10]
     print("Weakest test words:", weakest)
     print(f"Report: {rpath}")
@@ -459,6 +498,8 @@ def main() -> None:
         "testTop3": report["test"]["top3"], "testBestWindowTop1": report["test"]["bestWindowTop1"],
         "testNoPoseTop1": report["testNoPose"]["top1"],
         "transitionRejectRate": report["backgroundRejection"],
+        "streamSecondWordRecognised": report["testStream"]["secondWordRecognised"],
+        "streamFalseThirdWord": report["testStream"]["falseThirdWord"],
         "dataset": "daskoushik/include (videos re-extracted with browser MediaPipe tasks)",
     }
     export_quantized_model(final, mean, std, all_labels, display, category, metrics, OUT_JSON, OUT_BIN)

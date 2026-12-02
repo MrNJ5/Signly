@@ -16,9 +16,9 @@ Live deployment: [signly.pages.dev](https://signly.pages.dev)
 
 Hand and pose landmarks are extracted via MediaPipe (`HandLandmarker` and `PoseLandmarker`) attached to a `WebGL2` `OffscreenCanvas` (`powerPreference: 'high-performance'`), passing `<video>` frames directly to GPU textures and falling back to CPU if `webglcontextlost` fires (`www/lib/gpu.js`).
 
-Sequence classification runs off the main thread in `www/lib/inference-worker.js` using `SignBridgeNet-v4` (`www/lib/model.json` and `www/lib/model.bin`, `1.55 MB` quantized `int8` weights). The model covers 262 INCLUDE signs plus a `__background__` class (`97.43%` top-1 on the official `AI4Bharat/INCLUDE` test split). EMA probability smoothing, margin gating, and Shannon entropy filtering keep transitional hand movements from triggering false intermediate words.
+Sequence classification runs off the main thread in `www/lib/inference-worker.js` using `SignBridgeNet-v4` (`www/lib/model.json` and `www/lib/model.bin`, `1.55 MB` quantized `int8` weights). The model covers 262 INCLUDE signs plus a `__background__` class. It is trained on the raw [daskoushik/include](https://www.kaggle.com/datasets/daskoushik/include) videos, re-tracked with the same MediaPipe task files and replayed through the same landmark pipeline (`createLandmarkPipeline` in `core.js`, mirrored by `training/replay.py`) that runs live. On a held-out 15% split (616 clips) it scores `94.8%` top-1 and `98.1%` top-3 (`91.9%` with no pose), and rejects `99.0%` of transition windows. EMA probability smoothing, margin gating, and Shannon entropy filtering keep transitional hand movements from triggering false intermediate words.
 
-The UI includes a searchable 262-sign reference guide with 60 fps interpolated skeleton playback (`0.4x`, `0.65x`, `1x`), Web Speech API output, sentence controls (`Copy`, `Undo`, `Clear`), a Hearing Partner Reply modal (speech-to-text or typed text), and offline PWA caching (`www/sw.js`). Optional Cloudflare D1 endpoints under `functions/api/` handle custom sample sync and user sessions.
+The UI includes a searchable 262-sign reference guide with 60 fps interpolated skeleton playback (`0.4x`, `0.65x`, `1x`), Web Speech API output, sentence controls (`Copy`, `Undo`, `Clear`), a Hearing Partner Reply modal (speech-to-text or typed text), and offline PWA caching (`www/sw.js`). When the model is unsure it shows up to three tappable guesses. **Teach a sign** records a word in the user's own style; recordings re-rank the model only when it is unsure (`blendPrototypes`). Admin recordings sync to a shared Cloudflare D1 library under `functions/api/`; other users' recordings stay on their device.
 
 ## Repository layout
 
@@ -41,7 +41,7 @@ test/                       node:test unit, parity, GPU, and stream suites
 ## Development
 
 ```bash
-npm test                    # 34 unit, parity, GPU, and continuous stream tests
+npm test                    # unit, JS/Python parity, GPU, and continuous stream tests
 npm run serve               # Static server on http://localhost:8000
 npm run dev                 # Cloudflare Pages + D1 local dev on http://localhost:8788
 npm run deploy:cloudflare   # Deploy www/ to Cloudflare Pages
@@ -51,12 +51,17 @@ npm run deploy:cloudflare   # Deploy www/ to Cloudflare Pages
 
 ```bash
 uv venv training/.venv --python 3.12
-uv pip install --python training/.venv/Scripts/python.exe numpy pandas pyarrow scikit-learn torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
+uv pip install --python training/.venv/Scripts/python.exe numpy torch mediapipe --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
 
-training/.venv/Scripts/python.exe training/download_include.py
+# 1. Download the 56.8 GB zip once (resumable) into dataset/raw/include.zip
+curl -L -C - -o dataset/raw/include.zip https://www.kaggle.com/api/v1/datasets/download/daskoushik/include
+# 2. Raw MediaPipe landmarks per video -> dataset/landmarks/ (resumable; --source kaggle streams instead)
+training/.venv/Scripts/python.exe training/extract_landmarks.py
+# 3. Train (seeded 70/15/15 split), export www/lib/model.*, write dataset/reports/train-*.json
 training/.venv/Scripts/python.exe training/train_include.py
+# 4. Sign guide and JS parity fixture
 training/.venv/Scripts/python.exe training/make_sign_guide.py
-training/.venv/Scripts/python.exe training/evaluate_confusion.py
+training/.venv/Scripts/python.exe training/make_parity_fixture.py
 ```
 
-Dataset: [AI4Bharat/INCLUDE](https://github.com/AI4Bharat/INCLUDE) / [Kaggle INCLUDE](https://www.kaggle.com/datasets/daskoushik/include) holistic landmarks.
+Retraining only needs `dataset/landmarks/` (231 MB). The zip is needed again only when landmark extraction changes; without it, `extract_landmarks.py --source kaggle` reads single videos from the remote zip.
