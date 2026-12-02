@@ -376,6 +376,8 @@ def main() -> None:
     ap.add_argument("--split-seed", type=int, default=42, help="fixed so runs with other --seed share a test set")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     ap.add_argument("--device", default="cpu", help="cpu, cuda (ZLUDA) or dml")
+    ap.add_argument("--train-on-val", action="store_true",
+                    help="also train on the val split and keep the final EMA weights (val scores become optimistic)")
     ap.add_argument("--no-export", action="store_true", help="train and report only")
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 8, help="torch CPU threads")
     args = ap.parse_args()
@@ -406,6 +408,8 @@ def main() -> None:
     split = stratified_split(clips_u, args.split_seed)
     print(f"Clips: train={len(split['train'])} val={len(split['val'])} test={len(split['test'])} "
           f"classes={len(word_labels)}+bg")
+    if args.train_on_val:
+        split["train"] = split["train"] + split["val"]
 
     train_windows = [last_window(feats[0][i]) for i in split["train"]]
     stacked = np.concatenate([sequence_to_tensor(w, window=WINDOW) for w in train_windows])
@@ -460,7 +464,7 @@ def main() -> None:
             cpu_ema = copy.deepcopy(ema_model).to("cpu")
             vm = evaluate(cpu_ema, feats[0], val_ds.clip_ids, val_ds.labels, mean, std, bg_idx, all_labels)
             score = vm["strictTop1"] + vm["top1"]
-            if score > best:
+            if score > best or args.train_on_val:  # no held-out val: keep the latest (final) weights
                 best, best_state, best_epoch = score, copy.deepcopy(cpu_ema.state_dict()), epoch
             print(f"Epoch {epoch:3d}/{args.epochs} ({time.time() - t0:.0f}s) loss={loss_sum / nb:.3f} "
                   f"val top1={vm['top1']:.3f} strict={vm['strictTop1']:.3f} top3={vm['top3']:.3f} "
@@ -479,6 +483,7 @@ def main() -> None:
         "medianStepMs": round(float(np.median(step_ms)), 1),
         "trainSeconds": round(time.time() - t0),
         "bestEpoch": best_epoch,
+        "trainOnVal": args.train_on_val,
         "clips": {k: len(v) for k, v in split.items()},
         "numSigns": len(word_labels),
         "val": evaluate(final, feats[0], val_ds.clip_ids, val_ds.labels, mean, std, bg_idx, all_labels),

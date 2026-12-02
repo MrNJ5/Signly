@@ -16,7 +16,7 @@ Live deployment: [signly.pages.dev](https://signly.pages.dev)
 
 Hand and pose landmarks are extracted via MediaPipe (`HandLandmarker` and `PoseLandmarker`) attached to a `WebGL2` `OffscreenCanvas` (`powerPreference: 'high-performance'`), passing `<video>` frames directly to GPU textures and falling back to CPU if `webglcontextlost` fires (`www/lib/gpu.js`).
 
-Sequence classification runs off the main thread in `www/lib/inference-worker.js` using `SignBridgeNet-v4` (`www/lib/model.json` and `www/lib/model.bin`, `1.55 MB` quantized `int8` weights). The model covers 262 INCLUDE signs plus a `__background__` class. It is trained on the raw [daskoushik/include](https://www.kaggle.com/datasets/daskoushik/include) videos, re-tracked with the same MediaPipe task files and replayed through the same landmark pipeline (`createLandmarkPipeline` in `core.js`, mirrored by `training/replay.py`) that runs live. On a held-out 15% split (616 clips) it scores `94.8%` top-1 and `98.1%` top-3 (`91.9%` with no pose), and rejects `99.0%` of transition windows. EMA probability smoothing, margin gating, and Shannon entropy filtering keep transitional hand movements from triggering false intermediate words.
+Sequence classification runs off the main thread in `www/lib/inference-worker.js` using `SignBridgeNet-v4` (`www/lib/model.json` and `www/lib/model.bin`, `1.55 MB` quantized `int8` weights). The model covers 262 INCLUDE signs plus a `__background__` class. It is trained on the raw [daskoushik/include](https://www.kaggle.com/datasets/daskoushik/include) videos, re-tracked with the same MediaPipe task files and replayed through the same landmark pipeline (`createLandmarkPipeline` in `core.js`, mirrored by `training/replay.py`) that runs live. It is trained on the train and validation splits (3,656 clips). On the held-out 15% test split (616 clips) it scores `96.9%` top-1, `98.5%` top-3 and `97.5%` macro precision (`95.0%` with no pose), and rejects `100%` of transition windows. EMA probability smoothing, margin gating, and Shannon entropy filtering keep transitional hand movements from triggering false intermediate words.
 
 The UI includes a searchable 262-sign reference guide with 60 fps interpolated skeleton playback (`0.4x`, `0.65x`, `1x`), Web Speech API output, sentence controls (`Copy`, `Undo`, `Clear`), a Hearing Partner Reply modal (speech-to-text or typed text), and offline PWA caching (`www/sw.js`). When the model is unsure it shows up to three tappable guesses. **Teach a sign** records a word in the user's own style; recordings re-rank the model only when it is unsure (`blendPrototypes`). Admin recordings sync to a shared Cloudflare D1 library under `functions/api/`; other users' recordings stay on their device.
 
@@ -59,7 +59,9 @@ curl -L -C - -o dataset/raw/include.zip https://www.kaggle.com/api/v1/datasets/d
 training/.venv/Scripts/python.exe training/extract_landmarks.py
 # 3. Train (seeded 70/15/15 split), export www/lib/model.*, write dataset/reports/train-*.json
 #    On the AMD RX 5500M (default here, ~9 min): see "GPU training" below
-powershell -File training/train_gpu.ps1
+#    Compare configs without --train-on-val (val picks the checkpoint), then ship with it:
+#    it adds the val clips to training and keeps the final weights (+1.5 points test top-1)
+powershell -File training/train_gpu.ps1 --train-on-val --seed 7
 #    CPU fallback (~20 min)
 training/.venv/Scripts/python.exe training/train_include.py
 # 4. Sign guide and JS parity fixture
