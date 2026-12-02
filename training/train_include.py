@@ -308,6 +308,9 @@ def evaluate(model, feats_v, clip_ids, labels, mean, std, bg_idx, all_labels) ->
         p_word = p[:, :bg_idx]
         best = np.unravel_index(np.argmax(p_word), p_word.shape)
         best_correct += int(best[1] == y[k])
+    pred = top[:, 0]
+    # Macro precision over words the model predicted at least once: how often a shown word is right.
+    prec = [float((y[pred == k] == k).mean()) for k in np.unique(pred)]
     per_word = defaultdict(lambda: [0, 0])
     confusions = Counter()
     for i in range(len(y)):
@@ -321,6 +324,7 @@ def evaluate(model, feats_v, clip_ids, labels, mean, std, bg_idx, all_labels) ->
         "top1": round(top1, 4),
         "strictTop1": round(strict, 4),
         "top3": round(top3, 4),
+        "macroPrecision": round(float(np.mean(prec)), 4),
         "bestWindowTop1": round(best_correct / max(1, len(y)), 4),
         "perWord": {w: round(c / t, 3) for w, (c, t) in sorted(per_word.items())},
         "topConfusions": [{"actual": a, "predicted": b, "count": n} for (a, b), n in confusions.most_common(15)],
@@ -369,6 +373,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1.4e-3)
     ap.add_argument("--hidden-dim", type=int, default=224)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--split-seed", type=int, default=42, help="fixed so runs with other --seed share a test set")
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2))
     ap.add_argument("--device", default="cpu", help="cpu, cuda (ZLUDA) or dml")
     ap.add_argument("--no-export", action="store_true", help="train and report only")
@@ -398,7 +403,7 @@ def main() -> None:
     display = {c["label"]: c["display"] for c in clips_u} | {BG_LABEL: "Transition"}
     category = {c["label"]: c["category"] for c in clips_u}
 
-    split = stratified_split(clips_u, args.seed)
+    split = stratified_split(clips_u, args.split_seed)
     print(f"Clips: train={len(split['train'])} val={len(split['val'])} test={len(split['test'])} "
           f"classes={len(word_labels)}+bg")
 
@@ -459,6 +464,7 @@ def main() -> None:
                 best, best_state, best_epoch = score, copy.deepcopy(cpu_ema.state_dict()), epoch
             print(f"Epoch {epoch:3d}/{args.epochs} ({time.time() - t0:.0f}s) loss={loss_sum / nb:.3f} "
                   f"val top1={vm['top1']:.3f} strict={vm['strictTop1']:.3f} top3={vm['top3']:.3f} "
+                  f"prec={vm['macroPrecision']:.3f} "
                   f"best@{best_epoch}", flush=True)
 
     final = SignBridgeNet(in_dim=STATIC_DIM * 2, hidden_dim=args.hidden_dim, window=WINDOW,
@@ -491,7 +497,7 @@ def main() -> None:
     for k in ("val", "test", "testNoPose", "testPose8", "testMirror"):
         r = report[k]
         print(f"{k:11s} top1={r['top1']:.4f} strict={r['strictTop1']:.4f} top3={r['top3']:.4f} "
-              f"bestWindow={r['bestWindowTop1']:.4f}")
+              f"prec={r['macroPrecision']:.4f} bestWindow={r['bestWindowTop1']:.4f}")
     print(f"Background rejection: {report['backgroundRejection']:.4f}  median step {report['medianStepMs']} ms")
     print(f"Continuous stream: {report['testStream']}")
     weakest = sorted(report["test"]["perWord"].items(), key=lambda kv: kv[1])[:10]
