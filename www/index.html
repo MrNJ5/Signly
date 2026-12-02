@@ -560,6 +560,11 @@
     .hold-bar { height: 100%; width: 100%; background: var(--amber); transform-origin: left center; transform: scaleX(0); transition: transform 80ms linear, background-color 200ms var(--ease-out); }
     .hold-meter.is-matched .hold-bar { background: var(--accent); }
     .hold-meter.is-matched .hold-word, .hold-meter.is-matched .hold-score { color: var(--accent); }
+    .guess-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .guess-row[hidden] { display: none; }
+    .guess-label { font-size: 12px; color: var(--muted); }
+    .guess-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+    .guess-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .sentence-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 16px; padding: 18px 0 8px; overflow-y: auto; overscroll-behavior: contain; }
     .translation-text {
@@ -1232,6 +1237,12 @@
           </span>
           <span class="menu-item-badge" id="menuRoleBadge">Guest</span>
         </button>
+        <button class="menu-item" id="menuTeach" type="button" role="menuitem">
+          <span class="menu-item-left">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-2a2 2 0 0 0-4 0"/></svg>
+            <span>Teach a sign</span>
+          </span>
+        </button>
         <button class="menu-item" id="menuLogin" type="button" role="menuitem">
           <span class="menu-item-left">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
@@ -1315,6 +1326,10 @@
                 <span class="hold-score" id="holdScore"></span>
               </div>
               <div class="hold-track"><div class="hold-bar" id="holdBar"></div></div>
+              <div class="guess-row" id="guessRow" hidden>
+                <span class="guess-label">Did you mean</span>
+                <div class="guess-chips" id="guessChips"></div>
+              </div>
             </div>
 
             <div class="sentence-body">
@@ -1341,10 +1356,11 @@
         <div class="admin-side">
           <div class="admin-title">
             <div>
-              <h1>Admin · Sign samples</h1>
-              <p>Record and manage custom sign samples.</p>
+              <h1 id="adminTitle">Teach Signly your signing</h1>
+              <p id="adminSubtitle">Record a word 2–3 times. Signly uses your recordings on this device only, when it is unsure.</p>
             </div>
             <div class="admin-actions">
+              <button class="text-btn" id="teachBackBtn" type="button">Back to translator</button>
               <button class="text-btn" id="exportSamples" type="button">Export</button>
               <button class="text-btn" id="importSamples" type="button">Import</button>
               <input type="file" id="importFile" accept="application/json,.json" hidden />
@@ -1353,11 +1369,12 @@
           </div>
           <div class="admin-grid">
             <section class="admin-card add-card">
-              <h2>Add a sign sample</h2>
-              <p class="desc">Type a word, show the sign in the camera, and record.</p>
+              <h2>Record a sign</h2>
+              <p class="desc">Pick a word, sign it in front of the camera, and record.</p>
               <div class="admin-formline">
                 <label class="field-label" for="newLabel">Sign / word</label>
-                <input class="field" id="newLabel" maxlength="40" placeholder="Example: Hello" autocomplete="off" />
+                <input class="field" id="newLabel" maxlength="40" placeholder="Example: Hello" autocomplete="off" list="modelLabelOptions" />
+                <datalist id="modelLabelOptions"></datalist>
                 <button class="primary-btn" id="recordBtn" type="button"><span class="record-symbol" aria-hidden="true"></span>Record sample</button>
               </div>
               <div class="record-box">
@@ -1522,7 +1539,7 @@
       <h2 id="editTitle">Edit sample</h2>
       <p>Rename this sample or record a new replacement.</p>
       <label class="field-label" for="editLabel">Sign / word</label>
-      <input class="field" id="editLabel" maxlength="40" />
+      <input class="field" id="editLabel" maxlength="40" list="modelLabelOptions" />
       <div class="modal-actions" style="justify-content:space-between">
         <button class="secondary-btn" type="button" id="replaceBtn"><span class="record-symbol" aria-hidden="true"></span>Replace</button>
         <div style="display:flex;gap:8px">

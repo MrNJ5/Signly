@@ -1,4 +1,4 @@
-    import { normalizeLandmarks, handPositions, predict, prepareSequenceModel, predictSequenceModel, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=27';
     import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=27';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
@@ -28,8 +28,8 @@
     if (overlay && 'ResizeObserver' in window) new ResizeObserver(([entry]) => { overlayW = entry.contentRect.width; overlayH = entry.contentRect.height; }).observe(overlay);
     const isMirrored = () => settings.mirror && facingMode === 'user';
     let samples = [], isRecording = false, isCountdown = false, captureFrames = [], countdownInterval = null, activeCapture = null, captureStartedAt = 0;
-    let editId = null, pendingPrediction = '', pendingSince = 0, lastSpoken = '', lastSpokenAt = 0;
-    let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, landmarkPipeline = createLandmarkPipeline(), signStabilizer = createSignStabilizer(), latestModelFrame = null;
+    let editId = null, pendingPrediction = '', lastSpoken = '', lastSpokenAt = 0;
+    let wordModel = null, wordModelReady = false, inferenceWorker = null, inferenceBusy = false, inferenceReqId = 0, landmarkPipeline = createLandmarkPipeline(), signStabilizer = createSignStabilizer();
     let guideData = null, guideCategories = ['All'], activeGuideCategory = 'All', activeGuideKey = '', guidePlaying = true, guideSpeed = 0.65, guideMirror = true, guideProgress = 0, guideLoopPauseUntil = 0, guideLastTick = 0, guideRaf = null;
     // /api/samples is the shared library (Cloudflare D1). Local IndexedDB is the offline cache.
     let apiReady = false, isAuthenticated = false, currentUser = null, oauthProviders = { google: false };
@@ -81,7 +81,7 @@
 
     function openLocalDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open('SignBridgeLocal',1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('samples'))req.result.createObjectStore('samples');};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
     async function loadSamples(){try{const db=await openLocalDb();const value=await new Promise((resolve,reject)=>{const r=db.transaction('samples').objectStore('samples').get('all');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});db.close();if(Array.isArray(value))return value;}catch(e){}try{const old=JSON.parse(localStorage.getItem('signbridge.samples.v1')||'[]');return Array.isArray(old)?old:[];}catch{return [];}}
-    async function saveSamples(){try{const db=await openLocalDb();await new Promise((resolve,reject)=>{const tx=db.transaction('samples','readwrite');tx.objectStore('samples').put(samples,'all');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(e){console.warn('Local sample cache save failed',e);toast('Local storage is full. Try a shorter recording.');}}
+    async function saveSamples(){try{const db=await openLocalDb();await new Promise((resolve,reject)=>{const tx=db.transaction('samples','readwrite');tx.objectStore('samples').put(samples,'all');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();}catch(e){console.warn('Local sample cache save failed',e);toast('Local storage is full. Try a shorter recording.');}syncPrototypes();}
     function toast(message){
       const t=$('toast'); t.textContent=message; t.classList.add('show');
       clearTimeout(toastTimer);
@@ -117,7 +117,13 @@
       document.body.classList.toggle('admin-mode',next==='Admin');
       syncProfileUi();
     }
-    function showPage(which){ $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
+    function syncTeachPageCopy(){
+      const admin=role==='Admin';
+      $('adminTitle').textContent=admin?'Admin · Shared sign samples':'Teach Signly your signing';
+      $('adminSubtitle').textContent=admin?"Samples you record here help everyone's translator when it is unsure.":'Record a word 2–3 times. Signly uses your recordings on this device only, when it is unsure.';
+      $('logoutBtn').hidden=!admin;$('exportSamples').hidden=!admin;$('importSamples').hidden=!admin;
+    }
+    function showPage(which){ if(which==='admin') syncTeachPageCopy(); $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
     function showCameraError(title,sub){ handsShown=false; document.body.classList.remove('camera-live'); $('sharedCameraCard').classList.remove('is-live','has-hands'); $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent=title; $('cameraSub').textContent=sub; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Off'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
 
     let holdState='';
@@ -263,7 +269,7 @@
           const msg=event.data;
           if(!msg) return;
           if(msg.type==='ready'){
-            if(msg.ok){ wordModelReady=true; inferenceWorker=worker; }
+            if(msg.ok){ wordModelReady=true; inferenceWorker=worker; syncPrototypes(); }
             else { worker.terminate(); }
             return;
           }
@@ -298,7 +304,7 @@
         if(USE_TRAINED_MODEL && modelJson && modelBin){
           wordModel=prepareSequenceModel(modelJson,modelBin);
           wordModelReady=Boolean(wordModel);
-          if(wordModel) initInferenceWorker(modelJson,modelBin);
+          if(wordModel){ initInferenceWorker(modelJson,modelBin); populateLabelOptions(); syncPrototypes(); }
           updateModelHint();
         }
       }catch(e){
@@ -350,26 +356,6 @@
       text.classList.remove('pop'); void text.offsetWidth; text.classList.add('pop');
       return true;
     }
-    function updateTranslation(label,quality){
-      const now=Date.now();
-      if(label!==pendingPrediction){
-        pendingPrediction=label;pendingSince=now;
-        updateHoldBar(`Holding "${label}"…`,`${quality}%`,0.08,true);
-        return;
-      }
-      const elapsed=now-pendingSince;
-      const progress=Math.min(1,elapsed/HOLD_LOCK_MS);
-      if(elapsed<HOLD_LOCK_MS){
-        updateHoldBar(`Holding "${label}"…`,`${quality}%`,progress,true);
-        return;
-      }
-      updateHoldBar(`Matched "${label}"`,`${quality}%`,1,false);
-      if(label!==lastSpoken || now-lastSpokenAt>4500){
-        $('translationSub').textContent=`Locked "${label}" · ${quality}% confidence`;
-        addWord(label);
-        lastSpoken=label; lastSpokenAt=now;
-      }
-    }
     const HAND_LINKS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
     function drawHand(hands){
       const ctx=overlayCtx||overlay?.getContext('2d');
@@ -393,6 +379,40 @@
         ctx.fill();
       });
     }
+    // Calibration: recorded holistic samples re-rank the model only when it is unsure (see blendPrototypes).
+    let mainPrototypes=[];
+    function syncPrototypes(){
+      if(!wordModel) return;
+      const usable=samples.filter(isHolisticSample);
+      if(inferenceWorker&&wordModelReady) inferenceWorker.postMessage({type:'samples',samples:usable});
+      else mainPrototypes=embedSamples(wordModel,usable);
+    }
+    function resolveModelLabel(text){
+      const key=String(text||'').trim().toLowerCase();
+      if(!wordModel||!key) return null;
+      for(const label of wordModel.labels){
+        if(label===wordModel.backgroundLabel) continue;
+        if(label.toLowerCase()===key||label.replace(/_/g,' ').toLowerCase()===key||String(wordModel.displayNames?.[label]||'').toLowerCase()===key) return label;
+      }
+      return null;
+    }
+    function populateLabelOptions(){
+      const list=$('modelLabelOptions'); if(!list||!wordModel) return;
+      list.innerHTML=wordModel.labels.filter(l=>l!==wordModel.backgroundLabel).map(l=>`<option value="${escapeHtml(displayLabel(l))}"></option>`).join('');
+    }
+    function renderGuesses(candidates){
+      const row=$('guessRow'); if(!row) return;
+      const list=(candidates||[]).filter(c=>c.probability>=0.12).slice(0,3);
+      if(!list.length){ row.hidden=true; $('guessChips').replaceChildren(); return; }
+      $('guessChips').replaceChildren(...list.map(c=>{
+        const b=document.createElement('button');
+        b.type='button'; b.className='small-btn guess-chip'; b.textContent=displayLabel(c.label);
+        b.setAttribute('aria-label',`Add ${displayLabel(c.label)} to the sentence`);
+        b.addEventListener('click',()=>{ addWord(displayLabel(c.label)); renderGuesses(null); signStabilizer.reset(); });
+        return b;
+      }));
+      row.hidden=false;
+    }
     function displayLabel(label){
       return wordModel?.displayNames?.[label] || guideData?.signs?.[label]?.display || String(label||'').replace(/_/g,' ');
     }
@@ -408,6 +428,7 @@
     function handleSequencePrediction(pred,now){
       if(!wordModel) return;
       const stab=pred?signStabilizer.step(pred.probs,wordModel.labels,wordModel.backgroundLabel,now,stabilizerOverrides()):{state:'uncertain',quality:0,progress:0};
+      renderGuesses(stab.state==='uncertain'?stab.candidates:null);
       if(stab.state==='transition'){
         updateHoldBar('Transitioning between signs…','',0,false);
       }else if(stab.state==='holding'){
@@ -433,35 +454,32 @@
       const handsNow=rawHands.length>0;
       if(handsNow!==handsShown){ handsShown=handsNow; $('sharedCameraCard').classList.toggle('has-hands',handsNow); }
       const features=normalizeLandmarks(smoothedPoints);
-      latestModelFrame=features?features.concat(handPositions(smoothedPoints)):null;
-      if(isRecording&&features){
-        captureFrames.push(features);
+      if(isRecording&&piped.pushed){
+        captureFrames.push(Array.from(piped.feature,v=>Math.round(v*1e5)/1e5));
         const elapsed=((performance.now()-captureStartedAt)/1000).toFixed(1);
         $('recordStatus').textContent=`Recording · ${elapsed}s · ${captureFrames.length} frames`;
       }
       if(now-lastPredictionAt>=95){
         lastPredictionAt=now;
         if(features&&!isRecording&&!isCountdown){
-          const customFound=samples.length?predict(samples,features,settings.threshold):null;
-          if(customFound&&(!wordModel||customFound.quality>=52)){
-            updateTranslation(customFound.label.replace(/_/g,' '),customFound.quality);
-          }else if(USE_TRAINED_MODEL&&wordModel&&landmarkPipeline.window().length>=14){
+          if(USE_TRAINED_MODEL&&wordModel&&landmarkPipeline.window().length>=14){
             if(inferenceWorker&&wordModelReady){
               if(!inferenceBusy){
                 inferenceBusy=true;
                 inferenceWorker.postMessage({type:'predict',id:++inferenceReqId,frames:landmarkPipeline.window()});
               }
             }else{
-              const pred=predictSequenceModel(wordModel,landmarkPipeline.window(),{returnProbs:true});
+              const pred=predictSequenceModel(wordModel,landmarkPipeline.window(),{returnProbs:true,returnEmbedding:mainPrototypes.length>0});
+              if(pred?.embedding) pred.probs=blendPrototypes(pred.probs,pred.embedding,mainPrototypes,wordModel.labels);
               handleSequencePrediction(pred,now);
             }
           }else{
             pendingPrediction='';
             updateHoldBar('Hands detected. Keep signing','',0,false);
-            $('translationSub').textContent=wordModel?'Keep signing clearly…':(samples.length?'Keep signing clearly':'Loading sign model…');
+            $('translationSub').textContent=wordModel?'Keep signing clearly…':'Loading sign model…';
           }
         }else if(!features&&!isRecording&&!isCountdown){
-          landmarkPipeline.clearWindow();signStabilizer.reset();pendingPrediction='';
+          landmarkPipeline.clearWindow();signStabilizer.reset();pendingPrediction='';renderGuesses(null);
           updateHoldBar('Ready. Show a sign to the camera','',0,false);
           $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
         }
@@ -553,7 +571,7 @@
       $('sampleCount').textContent=`(${samples.length})`;
       syncProfileUi();
       if(!samples.length){$('sampleList').innerHTML='<div class="empty-list">No samples yet. Record your first sign.</div>';return;}
-      $('sampleList').innerHTML=samples.map(s=>`<div class="sample-row"><div style="min-width:0"><div class="sample-name">${escapeHtml(s.label)}</div><div class="sample-meta">${(s.frames||[]).length.toLocaleString()} frames · ${new Date(s.updatedAt).toLocaleDateString()}</div></div><div class="sample-actions"><button class="small-btn" data-edit="${s.id}">Edit</button><button class="danger-btn" data-delete="${s.id}">Delete</button></div></div>`).join('');
+      $('sampleList').innerHTML=samples.map(s=>`<div class="sample-row"><div style="min-width:0"><div class="sample-name">${escapeHtml(displayLabel(s.label))}</div><div class="sample-meta">${isHolisticSample(s)?`${(s.frames||[]).length.toLocaleString()} frames`:'Old format · record again'} · ${new Date(s.updatedAt).toLocaleDateString()}</div></div><div class="sample-actions"><button class="small-btn" data-edit="${s.id}">Edit</button><button class="danger-btn" data-delete="${s.id}">Delete</button></div></div>`).join('');
       $('sampleList').querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>openEdit(b.dataset.edit)));
       $('sampleList').querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',()=>deleteSample(b.dataset.delete)));
     }
@@ -571,8 +589,10 @@
       if(!cameraOn){toast('Turn on the camera before recording.');return;}
       if(!trackerReady){toast('Hand detection is still loading.');return;}
       if(isRecording||isCountdown)return;
-      const label=replace?$('editLabel').value.trim():$('newLabel').value.trim();
-      if(!label){toast('Enter a sign or word first.');(replace?$('editLabel'):$('newLabel')).focus();return;}
+      const typed=replace?$('editLabel').value.trim():$('newLabel').value.trim();
+      if(!typed){toast('Enter a sign or word first.');(replace?$('editLabel'):$('newLabel')).focus();return;}
+      const label=resolveModelLabel(typed);
+      if(!label){toast(wordModel?'Pick a word from the list. Signly learns your style only for words it knows.':'The sign model is still loading.');return;}
       activeCapture={label,replace,id:replace?editId:null};captureFrames=[];isCountdown=true;let count=3;
       $('recordBtn').disabled=true;$('recordIndicator').classList.add('recording');$('recordCountdown').textContent=String(count);$('recordStatus').textContent='Get ready…';$('recordHelp').textContent='Recording starts after the countdown. Stop whenever you are finished.';
       $('stopCaptureBtn').classList.add('show');$('stopCaptureBtn').textContent='Cancel';
@@ -584,11 +604,11 @@
       const wasRecording=isRecording;isRecording=false;isCountdown=false;
       $('recordBtn').disabled=false;$('recordIndicator').classList.remove('recording');$('recordCountdown').textContent='';$('stopCaptureBtn').classList.remove('show');$('recordStatus').textContent='Ready to record';$('recordHelp').textContent='3-second countdown, then record for as long as needed. Press Stop & save when finished.';
       if(!save||!wasRecording){captureFrames=[];activeCapture=null;toast('Recording cancelled');return;}
-      if(captureFrames.length<8){captureFrames=[];activeCapture=null;toast('Not enough hand frames. Keep your hand visible and try again.');return;}
-      const payload={id:activeCapture.id|| (crypto.randomUUID?crypto.randomUUID():String(Date.now())),label:activeCapture.label,frames:captureFrames,updatedAt:Date.now()};
+      if(captureFrames.length<8){captureFrames=[];activeCapture=null;toast('Not enough hand frames. Keep your hands and upper body in view and try again.');return;}
+      const payload={id:activeCapture.id|| (crypto.randomUUID?crypto.randomUUID():String(Date.now())),label:activeCapture.label,frames:captureFrames.slice(-32),updatedAt:Date.now()};
       const existingIndex=samples.findIndex(x=>x.id===payload.id);if(existingIndex>=0)samples[existingIndex]=payload;else samples.push(payload);
       await saveSamples();renderSamples();$('newLabel').value='';
-      if(apiReady&&isAuthenticated){try{await uploadCloudSample(payload);setCloudStatus('Shared library · saved online','ready');}catch(e){console.error(e);setCloudStatus('Shared library failed · saved on this device','error');toast('Saved on this device; the shared library upload failed.');activeCapture=null;captureFrames=[];return;}}
+      if(apiReady&&role==='Admin'){try{await uploadCloudSample(payload);setCloudStatus('Shared library · saved online','ready');}catch(e){console.error(e);setCloudStatus('Shared library failed · saved on this device','error');toast('Saved on this device; the shared library upload failed.');activeCapture=null;captureFrames=[];return;}}
       toast('Sample saved');activeCapture=null;captureFrames=[];
     }
     function setCloudStatus(text,state){
@@ -848,6 +868,8 @@
     }
     $('menuLogin').addEventListener('click',triggerLoginFlow);
     $('menuProfile').addEventListener('click',()=>{ syncProfileUi(); openModal($('profileModal')); });
+    $('menuTeach').addEventListener('click',()=>{ setMenuOpen(false); showPage('admin'); renderSamples(); });
+    $('teachBackBtn').addEventListener('click',()=>showPage('translator'));
     $('profileClose').addEventListener('click',()=>closeModal($('profileModal')));
     $('profileAuthBtn').addEventListener('click',()=>{ closeModal($('profileModal')); triggerLoginFlow(); });
 
@@ -969,7 +991,7 @@
 
     $('stopCaptureBtn').addEventListener('click',()=>finishCapture(isRecording));
     $('editCancel').addEventListener('click',()=>closeModal($('editModal')));
-    $('saveEdit').addEventListener('click',async()=>{const s=samples.find(x=>x.id===editId),label=$('editLabel').value.trim();if(!s||!label){toast('Enter a sign name.');return;}s.label=label;s.updatedAt=Date.now();await saveSamples();if(apiReady&&isAuthenticated){try{await uploadCloudSample(s);}catch(e){console.error(e);toast('Updated locally; shared library update failed.');}}renderSamples();closeModal($('editModal'));toast('Sample updated');});
+    $('saveEdit').addEventListener('click',async()=>{const s=samples.find(x=>x.id===editId),label=resolveModelLabel($('editLabel').value);if(!s||!label){toast('Pick a word from the list.');return;}s.label=label;s.updatedAt=Date.now();await saveSamples();if(apiReady&&role==='Admin'){try{await uploadCloudSample(s);}catch(e){console.error(e);toast('Updated locally; shared library update failed.');}}renderSamples();closeModal($('editModal'));toast('Sample updated');});
     $('replaceBtn').addEventListener('click',()=>beginCapture(true));
 
     // Sign Guide Controller (60fps holistic interpolation + instructions + teaching speed)

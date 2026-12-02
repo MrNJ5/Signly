@@ -1,6 +1,7 @@
-import { prepareSequenceModel, predictSequenceModel } from './core.js';
+import { prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes } from './core.js';
 
 let model = null;
+let prototypes = [];
 
 self.addEventListener('message', (event) => {
   const msg = event.data;
@@ -16,13 +17,27 @@ self.addEventListener('message', (event) => {
     return;
   }
 
+  if (msg.type === 'samples') {
+    try {
+      prototypes = embedSamples(model, msg.samples);
+    } catch {
+      prototypes = [];
+    }
+    self.postMessage({ type: 'prototypes', count: prototypes.length });
+    return;
+  }
+
   if (msg.type === 'predict') {
     if (!model) {
       self.postMessage({ type: 'result', id: msg.id, pred: null });
       return;
     }
     try {
-      const pred = predictSequenceModel(model, msg.frames, { returnProbs: true });
+      const pred = predictSequenceModel(model, msg.frames, { returnProbs: true, returnEmbedding: prototypes.length > 0 });
+      if (pred?.embedding) {
+        pred.probs = blendPrototypes(pred.probs, pred.embedding, prototypes, model.labels);
+        delete pred.embedding;
+      }
       if (pred?.probs instanceof Float32Array) {
         self.postMessage({ type: 'result', id: msg.id, pred }, [pred.probs.buffer]);
       } else {

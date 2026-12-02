@@ -175,9 +175,11 @@ export function validateSample(body) {
   if (frames.length > MAX_FRAMES) return { error: 'Too many frames; record a shorter sign' };
 
   for (const frame of frames) {
-    if (!Array.isArray(frame) || (frame.length !== 63 && frame.length !== 126)) {
-      return { error: 'Each frame must have 63 or 126 landmark values' };
+    // 196 = holistic calibration frames; 63/126 = older hand-only samples kept for compatibility.
+    if (!Array.isArray(frame) || (frame.length !== 63 && frame.length !== 126 && frame.length !== 196)) {
+      return { error: 'Each frame must have 63, 126 or 196 values' };
     }
+    if (frame.length !== frames[0].length) return { error: 'All frames must have the same size' };
     for (const value of frame) {
       if (typeof value !== 'number' || !Number.isFinite(value)) return { error: 'Invalid landmark value' };
     }

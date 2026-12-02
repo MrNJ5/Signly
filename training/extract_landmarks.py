@@ -79,15 +79,18 @@ def parse_member(name: str) -> dict | None:
     """'Adjectives_1of8/Adjectives/1. loud/MVI_5177.MOV' -> label 'loud', category 'Adjectives'."""
     if not name.lower().endswith(VIDEO_EXT):
         return None
-    parts = name.split("/")
-    if len(parts) < 3:
+    parts = name.split("/")[:-1]
+    if parts and parts[-1].strip().lower() == "extra":  # e.g. '5. Beautiful/Extra/MVI_x.MOV' belongs to Beautiful
+        parts = parts[:-1]
+    if len(parts) < 2:
         return None
-    word_dir = parts[-2]
+    word_dir = parts[-1]
     display = re.sub(r"^\s*\d+\s*\.\s*", "", word_dir).strip()
     label = re.sub(r"[^a-z0-9]+", "_", display.lower()).strip("_")
     if not label:
         return None
-    category = parts[-3]
+    display = display[:1].upper() + display[1:]
+    category = parts[-2].replace("_", " ")
     return {"member": name, "label": label, "display": display, "category": category}
 
 

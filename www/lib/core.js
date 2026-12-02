@@ -679,6 +679,7 @@ export function predictSequenceModel(model, frames, options = {}) {
     minMargin = 0,
     maxEntropy = Infinity,
     returnProbs = false,
+    returnEmbedding = false,
   } = options;
 
   const T0 = model.window;
@@ -885,10 +886,76 @@ export function predictSequenceModel(model, frames, options = {}) {
     })),
   };
   if (returnProbs) result.probs = logits;
+  if (returnEmbedding) result.embedding = featNorm;
   return result;
 }
 
 // Temporal EMA + transition/margin/refractory stabilizer to prevent false intermediate word mixing.
+// Top-k non-background labels by probability, for the "did you mean" chips.
+export function topWordCandidates(probs, labels, backgroundLabel = '__background__', k = 3) {
+  const order = [];
+  for (let i = 0; i < probs.length; i++) if (labels[i] !== backgroundLabel) order.push(i);
+  order.sort((a, b) => probs[b] - probs[a]);
+  return order.slice(0, k).map((i) => ({ label: labels[i], probability: probs[i] }));
+}
+
+// Calibration samples carry holistic frames (196 values each); older hand-only samples are skipped.
+export function isHolisticSample(sample) {
+  return Array.isArray(sample?.frames) && sample.frames.length >= 8 && sample.frames[0]?.length === HOLISTIC_STATIC_DIM;
+}
+
+export function embedSamples(model, samples) {
+  if (!model || !Array.isArray(samples)) return [];
+  const known = new Set(model.labels);
+  const out = [];
+  for (const s of samples) {
+    if (!isHolisticSample(s) || !known.has(s.label)) continue;
+    const frames = s.frames.slice(-model.window).map((f) => Float32Array.from(f));
+    const pred = predictSequenceModel(model, frames, { returnEmbedding: true });
+    if (pred?.embedding) out.push({ label: s.label, embedding: pred.embedding });
+  }
+  return out;
+}
+
+// Calibration: re-rank model probabilities with recorded example embeddings (cosine similarity).
+// Leaves confident predictions untouched; only close prototype matches move probability mass.
+export function blendPrototypes(probs, embedding, prototypes, labels, {
+  minSim = 0.8, weight = 0.5, confidentProb = 0.6, confidentMargin = 0.2, temperature = 0.05,
+} = {}) {
+  if (!probs || !embedding || !prototypes?.length) return probs;
+  let top1 = 0, top2 = -1;
+  for (let i = 1; i < probs.length; i++) {
+    if (probs[i] > probs[top1]) { top2 = top1; top1 = i; }
+    else if (top2 < 0 || probs[i] > probs[top2]) top2 = i;
+  }
+  if (probs[top1] >= confidentProb && probs[top1] - (top2 >= 0 ? probs[top2] : 0) >= confidentMargin) return probs;
+  const norm = (v) => { let s = 0; for (let i = 0; i < v.length; i++) s += v[i] * v[i]; return Math.sqrt(s) || 1; };
+  const en = norm(embedding);
+  const bestByLabel = new Map();
+  for (const proto of prototypes) {
+    const e = proto.embedding;
+    if (!e || e.length !== embedding.length) continue;
+    let dot = 0;
+    for (let i = 0; i < e.length; i++) dot += e[i] * embedding[i];
+    const sim = dot / (en * norm(e));
+    if (sim >= minSim && sim > (bestByLabel.get(proto.label) ?? -1)) bestByLabel.set(proto.label, sim);
+  }
+  if (!bestByLabel.size) return probs;
+  const index = new Map(labels.map((l, i) => [l, i]));
+  const proto = new Float32Array(probs.length);
+  let z = 0;
+  for (const [label, sim] of bestByLabel) {
+    const i = index.get(label);
+    if (i === undefined) continue;
+    proto[i] = Math.exp((sim - 1) / temperature);
+    z += proto[i];
+  }
+  if (!z) return probs;
+  const out = new Float32Array(probs.length);
+  for (let i = 0; i < probs.length; i++) out[i] = (1 - weight) * probs[i] + weight * (proto[i] / z);
+  return out;
+}
+
 export function createSignStabilizer({
   emaAlpha = 0.45,
   minConfidence = 0.58,
@@ -942,6 +1009,7 @@ export function createSignStabilizer({
       const p1 = ema[top1];
       const margin = p1 - ema[top2];
       const quality = Math.round(100 * p1);
+      const candidates = topWordCandidates(ema, labels, backgroundLabel, 3);
 
       if (label1 === backgroundLabel || p1 < confReq || margin < margReq || entropy > entReq) {
         pendingLabel = '';
@@ -954,6 +1022,7 @@ export function createSignStabilizer({
           margin,
           progress: 0,
           commit: false,
+          candidates,
         };
       }
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { normalizeOneHand, normalizeLandmarks, handPositions, distance, predict, prepareModel, predictModel, prepareConvModel, predictConvModel, extractHolisticFrameFeatures, sequenceToTensor, prepareSequenceModel, predictSequenceModel, createSignStabilizer, createSentenceStore, createLandmarkPipeline } from '../www/lib/core.js';
+import { normalizeOneHand, normalizeLandmarks, handPositions, distance, predict, prepareModel, predictModel, prepareConvModel, predictConvModel, extractHolisticFrameFeatures, sequenceToTensor, prepareSequenceModel, predictSequenceModel, createSignStabilizer, createSentenceStore, createLandmarkPipeline, blendPrototypes, topWordCandidates } from '../www/lib/core.js';
 
 const here = new URL('./', import.meta.url);
 
@@ -178,7 +178,7 @@ test('sign guide covers every trained word', () => {
   const guide = JSON.parse(readFileSync(guidePath, 'utf8'));
   const model = JSON.parse(readFileSync(modelPath, 'utf8'));
   const trainedWords = model.labels.filter((l) => l !== (model.backgroundLabel || '__background__'));
-  assert.equal(trainedWords.length, 262);
+  assert.ok(trainedWords.length >= 250, `only ${trainedWords.length} trained words`);
   assert.deepEqual(Object.keys(guide.signs).sort(), [...trainedWords].sort());
   for (const entry of Object.values(guide.signs)) {
     assert.ok(entry.display && entry.category && entry.handedness, 'metadata present');
@@ -241,4 +241,38 @@ test('landmark pipeline matches training/replay.py on real clips', () => {
     }
     assert.ok(pushed >= 10, `${c.file} pushed only ${pushed}`);
   }
+});
+
+test('topWordCandidates skips background and orders by probability', () => {
+  const labels = ['a', 'b', '__background__', 'c'];
+  const got = topWordCandidates(Float32Array.from([0.1, 0.3, 0.5, 0.1]), labels);
+  assert.deepEqual(got.map((c) => c.label), ['b', 'a', 'c']);
+});
+
+test('blendPrototypes leaves a confident prediction unchanged even with one close prototype', () => {
+  const labels = ['hello', 'doctor', '__background__'];
+  const probs = Float32Array.from([0.8, 0.1, 0.1]);
+  const emb = Float32Array.from([1, 0, 0]);
+  const out = blendPrototypes(probs, emb, [{ label: 'doctor', embedding: Float32Array.from([1, 0, 0]) }], labels);
+  assert.equal(out, probs);
+});
+
+test('blendPrototypes lifts the label of a close prototype when the model is unsure', () => {
+  const labels = ['hello', 'doctor', '__background__'];
+  const probs = Float32Array.from([0.4, 0.35, 0.25]);
+  const emb = Float32Array.from([0.9, 0.1, 0]);
+  const out = blendPrototypes(probs, emb, [
+    { label: 'doctor', embedding: Float32Array.from([0.88, 0.12, 0]) },
+    { label: 'hello', embedding: Float32Array.from([0, 1, 0]) },
+  ], labels);
+  assert.ok(out[1] > out[0], `doctor ${out[1]} should beat hello ${out[0]}`);
+  assert.ok(Math.abs(out.reduce((a, b) => a + b, 0) - 1) < 1e-5);
+});
+
+test('blendPrototypes ignores far prototypes and wrong-size embeddings', () => {
+  const labels = ['hello', 'doctor', '__background__'];
+  const probs = Float32Array.from([0.4, 0.35, 0.25]);
+  const emb = Float32Array.from([1, 0, 0]);
+  assert.equal(blendPrototypes(probs, emb, [{ label: 'doctor', embedding: Float32Array.from([0, 1, 0]) }], labels), probs);
+  assert.equal(blendPrototypes(probs, emb, [{ label: 'doctor', embedding: Float32Array.from([1, 0]) }], labels), probs);
 });

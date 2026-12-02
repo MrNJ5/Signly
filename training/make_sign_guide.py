@@ -6,11 +6,13 @@ from pathlib import Path
 import numpy as np
 
 from features import DEFAULT_ASPECT
+from replay import LandmarkPipeline
+from train_include import load_clips
 
 ROOT = Path(__file__).resolve().parent.parent
-DATASET_NPZ = ROOT / "dataset" / "include_holistic.npz"
-DATASET_META = ROOT / "dataset" / "include_meta.json"
+LANDMARKS = ROOT / "dataset" / "landmarks"
 OUT_GUIDE = ROOT / "www" / "lib" / "signs.json"
+MODEL_JSON = ROOT / "www" / "lib" / "model.json"
 
 N_KEYFRAMES = 20
 POSE_INDICES = (0, 9, 10, 11, 12, 13, 14, 15, 16)
@@ -192,38 +194,54 @@ def normalize_for_canvas(pose_xy: np.ndarray, lh_xy: np.ndarray, rh_xy: np.ndarr
     return to_box(p), to_box(l), to_box(r)
 
 
-def main() -> None:
-    if not DATASET_NPZ.exists() or not DATASET_META.exists():
-        raise FileNotFoundError("Run training/download_include.py first.")
+def anatomical_tracks(npz: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Per-frame smoothed pose (T,33,2) and signer-left/right hands (T,21,2) via the live pipeline."""
+    with np.load(npz) as d:
+        t_ms, hands, labels, pose, size = d["t_ms"], d["hands"], d["hand_label"], d["pose"], d["size"]
+    aspect = float(size[0]) / float(size[1])
+    pipe = LandmarkPipeline()
+    T = len(t_ms)
+    p_out = np.full((T, 33, 2), np.nan, dtype=np.float32)
+    l_out = np.full((T, 21, 2), np.nan, dtype=np.float32)
+    r_out = np.full((T, 21, 2), np.nan, dtype=np.float32)
+    for t in range(T):
+        raw = [hands[t, i].astype(np.float64) for i in range(2) if np.isfinite(hands[t, i, 0, 0])]
+        labs = [int(labels[t, i]) for i in range(2) if np.isfinite(hands[t, i, 0, 0])]
+        raw_pose = pose[t] if np.isfinite(pose[t, 0, 0]) else None
+        pipe.step(raw, labs, raw_pose, aspect, float(t_ms[t]))
+        if pipe.pose is not None:
+            p_out[t] = pipe.pose[:, :2]
+        if pipe.hands[0] is not None:
+            l_out[t] = pipe.hands[0][:, :2]
+        if pipe.hands[1] is not None:
+            r_out[t] = pipe.hands[1][:, :2]
+    duration_ms = float(t_ms[-1] - t_ms[0]) if T > 1 else 1000.0
+    return p_out, l_out, r_out, duration_ms
 
-    meta = json.loads(DATASET_META.read_text(encoding="utf-8"))
-    raw = np.load(DATASET_NPZ)
-    pose_all = raw["pose"].astype(np.float32)
-    lh_all = raw["left_hand"].astype(np.float32)
-    rh_all = raw["right_hand"].astype(np.float32)
-    offsets = raw["offsets"]
-    clips = meta["clips"]
+
+def main() -> None:
+    clips = load_clips()
+    if not clips:
+        raise FileNotFoundError("Run training/extract_landmarks.py first.")
+    model_labels = None
+    if MODEL_JSON.exists():
+        model_labels = set(json.loads(MODEL_JSON.read_text(encoding="utf-8"))["labels"])
 
     by_label: dict[str, list[dict]] = {}
     for c in clips:
-        by_label.setdefault(c["label"], []).append(c)
+        if model_labels is None or c["label"] in model_labels:
+            by_label.setdefault(c["label"], []).append(c)
 
     signs_out: dict[str, dict] = {}
     for label in sorted(by_label.keys()):
-        candidates = by_label[label]
-        best_c = None
-        best_sc = -1e9
-        for c in candidates:
-            s, e = int(offsets[c["idx"]]), int(offsets[c["idx"] + 1])
-            sc = clip_score(pose_all[s:e], lh_all[s:e], rh_all[s:e])
+        best_c, best_sc, best_tracks = None, -1e9, None
+        for c in by_label[label][:6]:  # score a few takes, keep the clearest
+            tracks = anatomical_tracks(LANDMARKS / c["file"])
+            sc = clip_score(tracks[0], tracks[1], tracks[2])
             if sc > best_sc:
-                best_sc = sc
-                best_c = c
-
-        s, e = int(offsets[best_c["idx"]]), int(offsets[best_c["idx"] + 1])
-        p_raw = pose_all[s:e, :, :2][:, list(POSE_INDICES), :]
-        l_raw = lh_all[s:e, :, :2]
-        r_raw = rh_all[s:e, :, :2]
+                best_c, best_sc, best_tracks = c, sc, tracks
+        pose_xy, l_raw, r_raw, clip_ms = best_tracks
+        p_raw = pose_xy[:, list(POSE_INDICES), :]
 
         a_s, a_e = active_stroke_slice(p_raw, l_raw, r_raw)
         p_sub = interpolate_nan_2d(p_raw[a_s:a_e])
@@ -327,7 +345,7 @@ def main() -> None:
         else:
             step3 = "Hold the end pose steadily (~0.4s) before moving to the next word."
 
-        nat_ms = int(round((t_len / 30.0) * 1000))
+        nat_ms = int(round(clip_ms * t_len / max(1, len(pose_xy))))
         duration_ms = max(1400, min(3000, nat_ms))
 
         signs_out[label] = {

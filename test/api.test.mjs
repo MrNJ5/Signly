@@ -145,3 +145,11 @@ test('oauth endpoints return 501 when unconfigured and 302 when configured', asy
   });
   assert.equal(cbBadState.status, 400);
 });
+
+test('validateSample accepts 196-value calibration frames and rejects mixed sizes', () => {
+  const base = { id: 'calib_sample_0001', label: 'hello', updatedAt: Date.now() };
+  const frames = Array.from({ length: 12 }, () => new Array(196).fill(0.25));
+  assert.ok(validateSample({ ...base, frames }).sample);
+  assert.ok(validateSample({ ...base, frames: [...frames, new Array(126).fill(0.1)] }).error);
+  assert.ok(validateSample({ ...base, frames: Array.from({ length: 12 }, () => new Array(195).fill(0.1)) }).error);
+});
