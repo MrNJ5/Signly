@@ -59,6 +59,14 @@ STREAM_WORDS = ["hello", "thank_you", "good_morning", "doctor"]
 
 # ---------------------------------------------------------------- data
 
+def use_zluda_linear() -> None:
+    """ZLUDA (AMD GPU) has no cuBLASLt, which bias-fused nn.Linear uses; route through plain matmul."""
+    def linear(x, w, b=None):
+        y = x.matmul(w.t())
+        return y if b is None else y + b
+    F.linear = linear
+
+
 def load_clips() -> list[dict]:
     clips = []
     for f in sorted(LANDMARKS.glob("*.npz")):
@@ -411,6 +419,8 @@ def main() -> None:
         device = torch_directml.device()
     else:
         device = torch.device(args.device)
+        if device.type == "cuda" and torch.cuda.get_device_name(device).endswith("[ZLUDA]"):
+            use_zluda_linear()
     model = SignBridgeNet(in_dim=STATIC_DIM * 2, hidden_dim=args.hidden_dim, window=WINDOW,
                           num_classes=len(all_labels), num_heads=4, dropout=0.18).to(device)
     ema_model = copy.deepcopy(model)

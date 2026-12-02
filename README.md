@@ -58,6 +58,9 @@ curl -L -C - -o dataset/raw/include.zip https://www.kaggle.com/api/v1/datasets/d
 # 2. Raw MediaPipe landmarks per video -> dataset/landmarks/ (resumable; --source kaggle streams instead)
 training/.venv/Scripts/python.exe training/extract_landmarks.py
 # 3. Train (seeded 70/15/15 split), export www/lib/model.*, write dataset/reports/train-*.json
+#    On the AMD RX 5500M (default here, ~9 min): see "GPU training" below
+powershell -File training/train_gpu.ps1
+#    CPU fallback (~20 min)
 training/.venv/Scripts/python.exe training/train_include.py
 # 4. Sign guide and JS parity fixture
 training/.venv/Scripts/python.exe training/make_sign_guide.py
@@ -65,3 +68,14 @@ training/.venv/Scripts/python.exe training/make_parity_fixture.py
 ```
 
 Retraining only needs `dataset/landmarks/` (231 MB). The zip is needed again only when landmark extraction changes; without it, `extract_landmarks.py --source kaggle` reads single videos from the remote zip.
+
+### GPU training (AMD RX 5500M via ZLUDA)
+
+ROCm has no official RDNA1 (gfx1012) support, so training runs CUDA PyTorch through [ZLUDA](https://github.com/lshqqytiger/ZLUDA) on the HIP SDK. Measured: 24.7 ms/step vs 126.8 ms on CPU, same accuracy (94.6% vs 94.8% test top-1). Setup (both folders are gitignored):
+
+1. Install AMD HIP SDK 6.2 (HIP SDK only, not the PRO driver).
+2. `training/.zluda/zluda/`: ZLUDA release `rel.5e717459…` asset `ZLUDA-windows-rocm6-amd64.zip` (links `amdhip64_6.dll`; 3.9.6+ needs HIP 7).
+3. `training/.zluda/rocblas-gfx1012/`: `rocblas.dll` plus `rocblas/library/` from ROCmLibs "gfx1010-xnack-gfx1011-xnack-gfx1012-xnack- for hip sdk 6.2.4". Program Files stays untouched; `ROCBLAS_TENSILE_LIBPATH` points here.
+4. `training/.venv-zluda/`: `uv venv -p 3.12`, `torch==2.7.1+cu118` from the cu118 index, then copy ZLUDA's `cublas.dll`, `cusparse.dll`, `nvrtc.dll`, `cufft.dll` over `torch/lib/cublas64_11.dll`, `cusparse64_11.dll`, `nvrtc64_112_0.dll`, `cufft64_10.dll`, and add a `zluda_dlls.pth` that calls `os.add_dll_directory` for the ZLUDA, rocBLAS and HIP `bin` folders.
+
+`train_include.py` detects the `[ZLUDA]` device and swaps `F.linear` for a plain matmul, since ZLUDA has no cuBLASLt. The first run compiles kernels (~25 min, cached in `%LOCALAPPDATA%\ZLUDA`).

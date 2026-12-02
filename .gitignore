@@ -7,3 +7,5 @@ dataset/
 training/.venv/
 training/__pycache__/
 graphify-out/
+training/.venv-zluda/
+training/.zluda/
