@@ -1,15 +1,15 @@
-const CACHE = 'signly-v42';
+const CACHE = 'signly-v43';
 const CORE = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=33',
-  './lib/core.js?v=33',
-  './lib/gpu.js?v=33',
+  './app.js?v=34',
+  './lib/core.js?v=34',
+  './lib/gpu.js?v=34',
   './lib/core.js',
   './lib/gpu.js',
   './lib/inference-worker.js',
-  './lib/inference-worker.js?v=33',
+  './lib/inference-worker.js?v=34',
   './lib/model.json',
   './lib/model.bin',
   './lib/signs.json',
