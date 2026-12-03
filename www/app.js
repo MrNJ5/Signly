@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=31';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=31';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=32';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=32';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -259,7 +259,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js?v=31',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=32',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -288,14 +288,14 @@
       }
     }
     async function initTrainedAssets(){
+      // The guide index is small: show it without waiting for the model download.
+      fetch('./lib/signs.json').then(r=>r.ok?r.json():null).then(j=>{ if(j?.signs) initSignGuide(j); }).catch(()=>{});
       try{
         const tasks=[
-          fetch('./lib/signs.json').then(r=>r.ok?r.json():null).catch(()=>null),
           USE_TRAINED_MODEL ? fetch('./lib/model.json').then(r=>r.ok?r.json():null).catch(()=>null) : Promise.resolve(null),
           USE_TRAINED_MODEL ? fetch('./lib/model.bin').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null) : Promise.resolve(null),
         ];
-        const [signsJson,modelJson,modelBin]=await Promise.all(tasks);
-        if(signsJson?.signs) initSignGuide(signsJson);
+        const [modelJson,modelBin]=await Promise.all(tasks);
         if(USE_TRAINED_MODEL && modelJson && modelBin){
           wordModel=prepareSequenceModel(modelJson,modelBin);
           if(wordModel) signStabilizer=createSignStabilizer({prefixWords:wordModel.prefixWords});
@@ -1071,7 +1071,22 @@
         :`Tip: ${sign.handshape?`Handshape: ${sign.handshape}. `:''}Hold the end pose briefly (~0.4s) for clean recognition.`;
       $('guideList').querySelectorAll('.sign-chip').forEach(el=>el.classList.toggle('active',el.dataset.sign===key));
       drawGuideFrame(sign,0);
+      if(!sign.frames) loadGuideFrames(key).then(()=>{ if(activeGuideKey===key) drawGuideFrame(sign,guideProgress); });
       if($('guideModal').classList.contains('show')&&guidePlaying) startGuideAnimation();
+    }
+    // Each sign's keyframes live in lib/signs/<word>.json and load when the sign is first opened.
+    const guideFrameLoads=new Map();
+    function loadGuideFrames(key){
+      const sign=guideData?.signs?.[key];
+      if(!sign||sign.frames) return Promise.resolve();
+      if(!guideFrameLoads.has(key)){
+        sign.framesFailed=false;
+        guideFrameLoads.set(key,fetch(`./lib/signs/${encodeURIComponent(key)}.json`)
+          .then(r=>r.ok?r.json():Promise.reject(new Error(`HTTP ${r.status}`)))
+          .then(d=>{ sign.frames=d.frames; })
+          .catch(e=>{ sign.framesFailed=true; guideFrameLoads.delete(key); console.warn('Sign guide animation failed to load',key,e); }));
+      }
+      return guideFrameLoads.get(key);
     }
     // Catmull-Rom through the keyframes: smooth, human-paced motion instead of straight jumps between poses.
     function guideTrack(frames,slot,fPos){
@@ -1137,7 +1152,7 @@
     }
     function drawGuideFrame(sign,tNorm){
       const canvas=$('guideCanvas');
-      if(!canvas||!sign?.frames?.length) return;
+      if(!canvas||!sign) return;
       const ctx=canvas.getContext('2d');
       const dpr=Math.min(2,window.devicePixelRatio||1);
       const cw=canvas.clientWidth||380, ch=canvas.clientHeight||380;
@@ -1146,6 +1161,12 @@
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);
       ctx.clearRect(0,0,cw,ch);
+      if(!sign.frames?.length){
+        ctx.fillStyle='#07090d'; ctx.fillRect(0,0,cw,ch);
+        ctx.fillStyle='rgba(228,228,231,0.75)'; ctx.font='600 13px system-ui,sans-serif'; ctx.textAlign='center';
+        ctx.fillText(sign.framesFailed?'Animation unavailable. Check your connection.':'Loading animation…',cw/2,ch/2);
+        return;
+      }
 
       const frames=sign.frames;
       const fPos=Math.max(0,Math.min(frames.length-1,tNorm*(frames.length-1)));

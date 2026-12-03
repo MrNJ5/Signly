@@ -29,7 +29,8 @@ www/
   lib/gpu.js                WebGL2 GPU probe, context-loss recovery, mobile sizing
   lib/inference-worker.js   Worker wrapper for sequence model inference
   lib/model.json, model.bin Quantized int8 INCLUDE model
-  lib/signs.json            262-sign guide keyframes and instructions
+  lib/signs.json            262-sign guide index (names, categories, instructions)
+  lib/signs/<word>.json     each sign's keyframes, loaded when the sign is opened
   vendor/                   Bundled MediaPipe WASM and task models
   sw.js                     Offline service worker
 functions/api/              Cloudflare Pages Functions (samples, auth, OAuth)

@@ -184,8 +184,12 @@ test('sign guide covers every trained word', () => {
     assert.ok(entry.display && entry.category && entry.handedness, 'metadata present');
     assert.ok(Array.isArray(entry.steps) && entry.steps.length === 3, 'three instruction steps');
     assert.ok(entry.durationMs >= 1000, 'positive duration');
-    assert.ok(Array.isArray(entry.frames) && entry.frames.length >= 10, 'smooth keyframes');
-    for (const f of entry.frames) {
+    assert.equal(entry.frames, undefined, 'keyframes live in lib/signs/<word>.json, not the index');
+  }
+  for (const word of trainedWords) {
+    const { frames } = JSON.parse(readFileSync(new URL(`../www/lib/signs/${word}.json`, here), 'utf8'));
+    assert.ok(Array.isArray(frames) && frames.length >= 10, 'smooth keyframes');
+    for (const f of frames) {
       assert.equal(f.p.length, 20, '10 upper-body pose joints (with eyes)');
       assert.ok(f.l !== null || f.r !== null, 'at least one hand visible');
       if (f.l) assert.equal(f.l.length, 42);

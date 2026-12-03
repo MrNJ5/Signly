@@ -1,15 +1,15 @@
-const CACHE = 'signly-v40';
+const CACHE = 'signly-v41';
 const CORE = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=31',
-  './lib/core.js?v=31',
-  './lib/gpu.js?v=31',
+  './app.js?v=32',
+  './lib/core.js?v=32',
+  './lib/gpu.js?v=32',
   './lib/core.js',
   './lib/gpu.js',
   './lib/inference-worker.js',
-  './lib/inference-worker.js?v=31',
+  './lib/inference-worker.js?v=32',
   './lib/model.json',
   './lib/model.bin',
   './lib/signs.json',
@@ -23,7 +23,12 @@ const CORE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => Promise.allSettled(CORE.map((item) => cache.add(item))))
+      .then((cache) => Promise.allSettled(CORE.map((item) => cache.add(item)))
+        // Offline guide: every sign's animation file, listed by the cached guide index.
+        .then(() => cache.match('./lib/signs.json'))
+        .then((res) => res && res.json())
+        .then((guide) => guide && Promise.allSettled(Object.keys(guide.signs).map((key) => cache.add(`./lib/signs/${key}.json`))))
+        .catch(() => {}))
       .then(() => self.skipWaiting())
   );
 });

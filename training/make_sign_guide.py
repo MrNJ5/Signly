@@ -1,4 +1,5 @@
-"""Generate www/lib/signs.json with smooth holistic keyframes and kinematic signing instructions."""
+"""Generate the sign guide: www/lib/signs.json (index: metadata and instructions) and
+www/lib/signs/<word>.json (each sign's keyframes, fetched only when that sign is opened)."""
 
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ from train_include import load_clips
 ROOT = Path(__file__).resolve().parent.parent
 LANDMARKS = ROOT / "dataset" / "landmarks"
 OUT_GUIDE = ROOT / "www" / "lib" / "signs.json"
+OUT_FRAMES = ROOT / "www" / "lib" / "signs"
 MODEL_JSON = ROOT / "www" / "lib" / "model.json"
 
 N_KEYFRAMES = 32
@@ -368,12 +370,20 @@ def main() -> None:
             "frames": frames_out,
         }
 
-    OUT_GUIDE.parent.mkdir(parents=True, exist_ok=True)
+    # Frames are most of the bytes: a small index lets the guide open at once on a first visit.
+    OUT_FRAMES.mkdir(parents=True, exist_ok=True)
+    for old in OUT_FRAMES.glob("*.json"):
+        old.unlink()
+    index = {}
+    for label, entry in signs_out.items():
+        (OUT_FRAMES / f"{label}.json").write_text(
+            json.dumps({"frames": entry["frames"]}, separators=(",", ":")), encoding="utf-8")
+        index[label] = {k: v for k, v in entry.items() if k != "frames"}
     OUT_GUIDE.write_text(
-        json.dumps({"version": 3, "poseJoints": 10, "count": len(signs_out), "signs": signs_out}, separators=(",", ":")),
+        json.dumps({"version": 4, "poseJoints": 10, "count": len(index), "signs": index}, separators=(",", ":")),
         encoding="utf-8",
     )
-    print(f"Generated {OUT_GUIDE} ({OUT_GUIDE.stat().st_size / 1024:.1f} KB) covering {len(signs_out)} signs.")
+    print(f"Generated {OUT_GUIDE} ({OUT_GUIDE.stat().st_size / 1024:.1f} KB) and {len(index)} frame files in {OUT_FRAMES}.")
 
 
 if __name__ == "__main__":
