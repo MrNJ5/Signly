@@ -1075,6 +1075,7 @@ export function createSignStabilizer({
         if (best) {
           const replaces = commit(best.label, now);
           sawTransitionSinceLock = true;
+          segmentCommitted = false; // the flushed sign is over: the next one starts fresh
           return { state: 'locked', label: best.label, quality: best.quality, margin, progress: 1, commit: true, replaces };
         }
         return { state: 'transition', label: '', quality, margin, progress: 0, commit: false, candidates };

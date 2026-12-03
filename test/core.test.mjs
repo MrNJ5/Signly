@@ -327,3 +327,15 @@ test('a quick sign that ends before locking still commits its strongest candidat
   [1800, 1900, 2000, 2300].forEach((t) => feed([0.9, 0.05, 0.05], t));
   assert.equal(stab.end(2400), null);
 });
+
+test('after a flush at a transition the next quick sign can be flushed too', () => {
+  const labels = ['hello', 'thanks', '__background__'];
+  const stab = createSignStabilizer({ emaAlpha: 1, minConfidence: 0.6, minMargin: 0.2, maxEntropy: 2.2, lockMs: 400 });
+  const feed = (p, t) => stab.step(Float32Array.from(p), labels, '__background__', t);
+  feed([0.5, 0.3, 0.2], 1000);
+  feed([0.55, 0.25, 0.2], 1100);
+  assert.equal(feed([0.1, 0.1, 0.8], 1200).label, 'hello');
+  feed([0.2, 0.55, 0.25], 1300);
+  feed([0.2, 0.55, 0.25], 1400);
+  assert.equal(stab.end(1500)?.label, 'thanks');
+});

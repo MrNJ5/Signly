@@ -1258,7 +1258,10 @@
       const lead=sign.handedness==='Left hand'?(hands.l?'l':'r'):(hands.r?'r':'l');
       const lh=hands[lead];
       if(lh){
-        const box=Math.round(Math.min(cw,ch)*0.3), onRight=tx(lh[0])<cw/2;
+        // Side fixed per sign (mean lead-wrist position), so the close-up does not flip mid-animation.
+        let sx=0, sn=0;
+        for(const f of frames){ const h=f[lead]; if(h){ sx+=tx(h[0]); sn++; } }
+        const box=Math.round(Math.min(cw,ch)*0.3), onRight=(sn?sx/sn:tx(lh[0]))<cw/2;
         const bx=onRight?cw-box-10:10, by=onRight?10:36;
         ctx.fillStyle='rgba(9,11,15,0.72)'; ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=1;
         ctx.beginPath(); ctx.roundRect?ctx.roundRect(bx,by,box,box,10):ctx.rect(bx,by,box,box); ctx.fill(); ctx.stroke();
