@@ -1,15 +1,15 @@
-const CACHE = 'signly-v41';
+const CACHE = 'signly-v42';
 const CORE = [
   './',
   './index.html',
   './app.js',
-  './app.js?v=32',
-  './lib/core.js?v=32',
-  './lib/gpu.js?v=32',
+  './app.js?v=33',
+  './lib/core.js?v=33',
+  './lib/gpu.js?v=33',
   './lib/core.js',
   './lib/gpu.js',
   './lib/inference-worker.js',
-  './lib/inference-worker.js?v=32',
+  './lib/inference-worker.js?v=33',
   './lib/model.json',
   './lib/model.bin',
   './lib/signs.json',
@@ -19,11 +19,20 @@ const CORE = [
   './icons/signly-512.png',
   './icons/signly-apple-touch.png'
 ];
+// Tracking assets. The page registers this worker only after it has loaded them, so these come from the
+// HTTP cache (immutable on Cloudflare) instead of downloading a second time.
+const VENDOR = [
+  './vendor/mediapipe/vision_bundle.mjs',
+  './vendor/mediapipe/wasm/vision_wasm_internal.js',
+  './vendor/mediapipe/wasm/vision_wasm_internal.wasm',
+  './vendor/hand_landmarker.task.gz',
+  './vendor/pose_landmarker_lite.task.gz'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => Promise.allSettled(CORE.map((item) => cache.add(item)))
+      .then((cache) => Promise.allSettled([...CORE, ...VENDOR].map((item) => cache.add(item)))
         // Offline guide: every sign's animation file, listed by the cached guide index.
         .then(() => cache.match('./lib/signs.json'))
         .then((res) => res && res.json())

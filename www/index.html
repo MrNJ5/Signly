@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#f6f7f9" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <!-- Hand tracking assets start downloading while the page parses, before app.js runs. -->
+  <link rel="modulepreload" href="./vendor/mediapipe/vision_bundle.mjs" />
+  <link rel="preload" href="./vendor/mediapipe/wasm/vision_wasm_internal.js" as="script" />
+  <link rel="preload" href="./vendor/mediapipe/wasm/vision_wasm_internal.wasm" as="fetch" crossorigin />
+  <link rel="preload" href="./vendor/hand_landmarker.task.gz" as="fetch" crossorigin fetchpriority="high" />
   <link rel="icon" type="image/svg+xml" href="./icons/signly-icon.svg" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/signly-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icons/signly-512.png" />
@@ -1327,7 +1332,7 @@
 
             <div class="hold-meter" id="holdMeter" aria-live="polite">
               <div class="hold-top">
-                <span class="hold-word" id="holdWord">Ready. Show a sign to the camera</span>
+                <span class="hold-word" id="holdWord">Loading hand tracking…</span>
                 <span class="hold-score" id="holdScore"></span>
               </div>
               <div class="hold-track"><div class="hold-bar" id="holdBar"></div></div>
@@ -1651,6 +1656,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=32"></script>
+  <script type="module" src="./app.js?v=33"></script>
 </body>
 </html>

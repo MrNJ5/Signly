@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=32';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=32';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=33';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=33';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -155,29 +155,76 @@
         if(trackFacing==='environment'||trackFacing==='user') facingMode=trackFacing;
         const video=$('cameraVideo');
         video.style.transform=isMirrored()?'scaleX(-1)':'none';
-        video.srcObject=cameraStream; await video.play(); cameraOn=true;
+        video.srcObject=cameraStream; await video.play(); cameraOn=true;if(perfLog) perfLog.marks.cameraOn=performance.now();
         $('cameraPlaceholder').style.display='none'; $('sharedCameraCard').classList.add('is-live'); document.body.classList.add('camera-live'); $('cameraStatus')&&($('cameraStatus').textContent='Live'); $('cameraDot')?.classList.add('live'); syncCameraUi();
-        updateHoldBar('Ready. Show a sign to the camera','',0,false);
+        updateHoldBar(trackingLive?'Ready. Show a sign to the camera':trackingStage,'',0,false);
         startDetection();
       }catch(err){ showCameraError(err.name==='NotAllowedError'?'Camera permission needed':'Camera not available', 'Allow camera access in your browser, then try again.'); }
     }
     function stopCamera(){ cameraSessionId++; drawHand(null); cameraOn=false; handsShown=false; document.body.classList.remove('camera-live'); $('sharedCameraCard').classList.remove('is-live','has-hands'); if(detectorCallback!==null&&$('cameraVideo').cancelVideoFrameCallback)$('cameraVideo').cancelVideoFrameCallback(detectorCallback); if(fallbackRaf!==null)cancelAnimationFrame(fallbackRaf); detectorCallback=null;fallbackRaf=null; if(cameraStream) cameraStream.getTracks().forEach(t=>t.stop()); cameraStream=null; $('cameraVideo').srcObject=null; $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent='Camera paused'; $('cameraSub').textContent='Turn the camera back on to translate signs.'; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Paused'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
 
+    // The .task models are zip files Cloudflare will not compress; the .gz copies are ~25% smaller.
+    // A gzip body (magic 1f 8b) is unpacked here; a host that already decoded it is fine too.
+    async function readWithProgress(res,onProgress){
+      if(!onProgress||!res.body) return new Uint8Array(await res.arrayBuffer());
+      const total=Number(res.headers.get('content-length'))||0, reader=res.body.getReader(), parts=[];
+      let got=0;
+      for(;;){ const {done,value}=await reader.read(); if(done) break; parts.push(value); got+=value.length; onProgress(got,total); }
+      const out=new Uint8Array(got); let o=0;
+      for(const part of parts){ out.set(part,o); o+=part.length; }
+      return out;
+    }
+    async function fetchModelAsset(name,priority='auto',onProgress=null){
+      const url=new URL(`./vendor/${name}`,import.meta.url).href;
+      if(typeof DecompressionStream==='function'){
+        try{
+          const res=await fetch(`${url}.gz`,{priority});
+          if(res.ok){
+            const buf=await readWithProgress(res,onProgress);if(perfLog) perfLog.marks[name+':fetched']=performance.now();
+            if(buf[0]!==0x1f||buf[1]!==0x8b) return buf;
+            const out=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());if(perfLog) perfLog.marks[name+':unzipped']=performance.now();return out;
+          }
+        }catch(e){ console.warn('Compressed model unavailable, loading the plain file',name,e); }
+      }
+      const res=await fetch(url,{priority});
+      if(!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+      return readWithProgress(res,onProgress);
+    }
+    // Until the first hand result the hold bar says what tracking is doing (download, then GPU warm-up).
+    let trackingLive=false, trackingStage='Loading hand tracking…';
+    function showTrackingStage(text){
+      trackingStage=text;
+      if(cameraOn&&!trackingLive) updateHoldBar(text,'',0,false);
+    }
+    // A landmarker's first GPU run compiles its shaders and blocks the page for seconds. The pose model arrives
+    // while the user may already be signing, so its first run waits until no hands are in view (nothing to
+    // track then), or 10 s at most. It runs on the live frame so both pose stages compile.
+    async function warmPoseWhenIdle(landmarker){
+      const until=performance.now()+10000;
+      while(performance.now()<until&&(handsShown||performance.now()-lastHandsAt<600)) await new Promise(r=>setTimeout(r,200));
+      const video=$('cameraVideo');
+      const src=cameraOn&&video.readyState>=2&&video.videoWidth?video:Object.assign(document.createElement('canvas'),{width:64,height:64});
+      const ts=Math.max(lastPoseMpTimestamp+1,Math.round(performance.now()));
+      lastPoseMpTimestamp=ts;
+      try{ landmarker.detectForVideo(src,ts); }catch(e){ console.warn('Pose warm-up frame failed',e); }
+      if(perfLog) perfLog.marks.poseWarm=performance.now();
+    }
     async function initHands(){
       try{
+        const mb=(n)=>(n/1048576).toFixed(1);
+        const handAssetPromise=fetchModelAsset('hand_landmarker.task','high',(got,total)=>showTrackingStage(total?`Loading hand tracking… ${mb(got)} / ${mb(total)} MB`:`Loading hand tracking… ${mb(got)} MB`)); // download alongside the WASM
         ({FilesetResolver,HandLandmarker,PoseLandmarker}=await import('./vendor/mediapipe/vision_bundle.mjs'));
         const wasmRoot=new URL('./vendor/mediapipe/wasm',import.meta.url).href;
-        const handAsset=new URL('./vendor/hand_landmarker.task',import.meta.url).href;
-        const poseAsset=new URL('./vendor/pose_landmarker_lite.task',import.meta.url).href;
-        const vision=await FilesetResolver.forVisionTasks(wasmRoot);
+        const vision=await FilesetResolver.forVisionTasks(wasmRoot);if(perfLog) perfLog.marks.fileset=performance.now();
+        const handAsset=await handAssetPromise;
         const handCommon={runningMode:'VIDEO',numHands:2,minHandDetectionConfidence:.45,minHandPresenceConfidence:.45,minTrackingConfidence:.4};
         const handGpu=probeWebGL2Gpu();
         gpuRenderer=handGpu.renderer||'';
         let handSwapPromise=null;
         const swapHandLandmarker=async(useGpu)=>{
           const next=useGpu
-            ? await HandLandmarker.createFromOptions(vision,{...handCommon,canvas:handGpu.canvas,baseOptions:{modelAssetPath:handAsset,delegate:'GPU'}})
-            : await HandLandmarker.createFromOptions(vision,{...handCommon,baseOptions:{modelAssetPath:handAsset}});
+            ? await HandLandmarker.createFromOptions(vision,{...handCommon,canvas:handGpu.canvas,baseOptions:{modelAssetBuffer:handAsset,delegate:'GPU'}})
+            : await HandLandmarker.createFromOptions(vision,{...handCommon,baseOptions:{modelAssetBuffer:handAsset}});
           const prev=handLandmarker;
           handLandmarker=next;
           handGpuActive=useGpu;
@@ -214,17 +261,22 @@
           console.warn('Hand WebGL2 GPU preflight failed:',gpuFallbackReason);
           await swapHandLandmarker(false);
         }
-        trackerReady=true;
+        // The first detection blocks the page for seconds (GPU warm-up): paint the stage message before it.
+        showTrackingStage('Starting hand tracking…');
+        await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+        trackerReady=true;if(perfLog) perfLog.marks.trackerReady=performance.now();
         syncProfileUi();
         // Load pose tracker in the background so two-hand tracking starts immediately
         if(PoseLandmarker){
+          const poseAsset=await fetchModelAsset('pose_landmarker_lite.task');
           const poseCommon={runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45,minTrackingConfidence:.45};
           const poseGpu=probeWebGL2Gpu();
           let poseSwapPromise=null;
           const swapPoseLandmarker=async(useGpu)=>{
             const next=useGpu
-              ? await PoseLandmarker.createFromOptions(vision,{...poseCommon,canvas:poseGpu.canvas,baseOptions:{modelAssetPath:poseAsset,delegate:'GPU'}})
-              : await PoseLandmarker.createFromOptions(vision,{...poseCommon,baseOptions:{modelAssetPath:poseAsset}});
+              ? await PoseLandmarker.createFromOptions(vision,{...poseCommon,canvas:poseGpu.canvas,baseOptions:{modelAssetBuffer:poseAsset,delegate:'GPU'}})
+              : await PoseLandmarker.createFromOptions(vision,{...poseCommon,baseOptions:{modelAssetBuffer:poseAsset}});
+            await warmPoseWhenIdle(next);
             const prev=poseLandmarker;
             poseLandmarker=next;
             poseGpuActive=useGpu;
@@ -252,6 +304,7 @@
         }
       }catch(error){
         console.error(error);
+        showTrackingStage('Hand tracking unavailable. Reload the page.');
         toast('Hand tracking unavailable · Reload the page.');
       }
     }
@@ -259,7 +312,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js?v=32',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=33',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -287,9 +340,11 @@
         return false;
       }
     }
-    async function initTrainedAssets(){
-      // The guide index is small: show it without waiting for the model download.
+    // The guide index is small: show it without waiting for the model download.
+    function loadGuideIndex(){
       fetch('./lib/signs.json').then(r=>r.ok?r.json():null).then(j=>{ if(j?.signs) initSignGuide(j); }).catch(()=>{});
+    }
+    async function initTrainedAssets(){
       try{
         const tasks=[
           USE_TRAINED_MODEL ? fetch('./lib/model.json').then(r=>r.ok?r.json():null).catch(()=>null) : Promise.resolve(null),
@@ -352,6 +407,13 @@
       text.classList.remove('pop'); void text.offsetWidth; text.classList.add('pop');
       return true;
     }
+    // ?perf=1 records tracking timings in window.__signlyPerf for the mobile benchmark; off otherwise.
+    const perfLog=new URLSearchParams(location.search).has('perf')?{detections:[],draws:[],frames:[],longTasks:[],marks:{},firstHandsAt:0,presentedMt:0}:null;
+    if(perfLog){
+      window.__signlyPerf=perfLog;
+      try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()) perfLog.longTasks.push([e.startTime,e.duration]); }).observe({type:'longtask',buffered:true}); }catch{}
+    }
+    const perfWrists=(hands)=>[0,1].map(i=>hands?.[i]?[hands[i][0].x,hands[i][0].y]:null);
     const HAND_LINKS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
     function drawHand(hands){
       const ctx=overlayCtx||overlay?.getContext('2d');
@@ -360,6 +422,7 @@
       const w=overlayW||overlay.clientWidth,h=overlayH||overlay.clientHeight,dpr=Math.min(perf.overlayDpr,getOverlayDpr(window.devicePixelRatio||1,isMobileDevice()));
       if(overlay.width!==Math.round(w*dpr)||overlay.height!==Math.round(h*dpr)){overlay.width=Math.round(w*dpr);overlay.height=Math.round(h*dpr);}
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);if(!hands||!hands.some(Boolean))return;
+      if(perfLog){ const t=performance.now(); if(!perfLog.firstHandsAt) perfLog.firstHandsAt=t; perfLog.draws.push([t,perfLog.presentedMt,perfWrists(hands)]); }
       const video=$('cameraVideo'),vw=video.videoWidth||16,vh=video.videoHeight||9;
       const scale=Math.max(w/vw,h/vh),dw=vw*scale,dh=vh*scale,ox=(w-dw)/2,oy=(h-dh)/2;
       const mirrored=isMirrored();
@@ -445,7 +508,9 @@
     }
     function applyLandmarkResult(rawHands,classes,poseLandmarks,aspect,now){
       if(!cameraOn)return;
+      if(!trackingLive){ trackingLive=true; updateHoldBar('Ready. Show a sign to the camera','',0,false); }
       const piped=landmarkPipeline.step(rawHands,classes,poseLandmarks,aspect,now);
+      if(perfLog) perfLog.detections.push([performance.now(),perfLog.frameMt,lastDetectMs,perfWrists(piped.hands)]);
       smoothedPoints=piped.hands;smoothedPose=piped.pose;
       drawHand(smoothedPoints);
       const handsNow=rawHands.length>0;
@@ -499,8 +564,9 @@
       const videoTime=metadata?.mediaTime??video.currentTime;
       if(videoTime===lastVideoTime)return;
       const minInterval=lastDetectMs>28?Math.min(72,Math.round(lastDetectMs*1.2)):33;
-      if(now-lastDetectAt<minInterval)return;
-      lastVideoTime=videoTime;lastDetectAt=now;
+      // Slack for frame-timing jitter: a 30 fps camera delivers frames ~33 ms apart, sometimes a little less.
+      if(now-lastDetectAt<minInterval-6)return;
+      lastVideoTime=videoTime;lastDetectAt=now;if(perfLog) perfLog.frameMt=videoTime;
       const t0=performance.now();
       const mobile=isMobileDevice();
       try{
@@ -567,6 +633,8 @@
       drawHand(null);const video=$('cameraVideo');lastVideoTime=-1;lastDetectAt=0;lastPredictionAt=0;posePending=false;inferenceBusy=false;inferenceReqId++;smoothedPoints=[null,null];smoothedPose=null;landmarkPipeline.reset();signStabilizer.reset();
       const loop=(now,metadata)=>{if(!cameraOn)return;processVideoFrame(now,metadata);if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));};
       if(video.requestVideoFrameCallback)detectorCallback=video.requestVideoFrameCallback(loop);else fallbackRaf=requestAnimationFrame(t=>loop(t,{mediaTime:video.currentTime}));
+      const session=cameraSessionId; // a camera restart starts new loops; these stop
+      if(perfLog&&video.requestVideoFrameCallback){ const shown=(n,m)=>{ perfLog.presentedMt=m.mediaTime; perfLog.frames.push([m.expectedDisplayTime,m.mediaTime]); if(cameraOn&&session===cameraSessionId) video.requestVideoFrameCallback(shown); }; video.requestVideoFrameCallback(shown); }
     }
 
     function renderSamples(){
@@ -1422,8 +1490,9 @@
     $('themeDarkBtn').addEventListener('click',()=>{ applyTheme(true); haptic(6); });
 
     (async()=>{
-      initTrainedAssets();
-      initHands();
+      // Hand tracking gets the bandwidth first; the sign model, then the offline cache, follow it.
+      loadGuideIndex();
+      initHands().finally(()=>initTrainedAssets().finally(registerServiceWorker));
       if(navigator.mediaDevices?.getUserMedia)startCamera();else showCameraError('Camera not supported','Open this page in a modern browser using HTTPS or localhost.');
       samples=await loadSamples();
       renderSamples();renderSentence();applySettings();syncProfileUi();
@@ -1435,5 +1504,7 @@
         if(sessionUser.role==='Admin') $('syncLocalBtn').classList.add('show');
       }
     })();
-    if('serviceWorker'in navigator && location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+    function registerServiceWorker(){
+      if('serviceWorker'in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+    }
     window.addEventListener('beforeunload',()=>{if(cameraStream)cameraStream.getTracks().forEach(t=>t.stop());try{recognition?.stop();}catch{}});

@@ -32,6 +32,8 @@ www/
   lib/signs.json            262-sign guide index (names, categories, instructions)
   lib/signs/<word>.json     each sign's keyframes, loaded when the sign is opened
   vendor/                   Bundled MediaPipe WASM and task models
+                            (the app downloads the .task.gz copies, ~25% smaller; after
+                            changing a .task model run: gzip -9 -n -k -f www/vendor/<name>.task)
   sw.js                     Offline service worker
 functions/api/              Cloudflare Pages Functions (samples, auth, OAuth)
 migrations/                 D1 SQLite schema
