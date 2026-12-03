@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=28';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=28';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=29';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=29';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -8,7 +8,7 @@
     const SETTINGS_KEY = 'signbridge.settings.v1';
     const USE_TRAINED_MODEL = true;
     const HOLD_LOCK_MS = 350;
-    const DEFAULT_SETTINGS = { lang:'en-IN', rate:0.92, threshold:0.82, autoSpeak:true, mirror:true };
+    const DEFAULT_SETTINGS = { lang:'en-IN', rate:0.92, threshold:0.85, autoSpeak:true, mirror:true };
     let role = 'User', cameraStream = null, facingMode = 'user', handLandmarker = null, poseLandmarker = null;
     let trackerReady = false, handGpuActive = false, poseGpuActive = false, gpuRenderer = '', gpuFallbackReason = '', lastPredictionAt = 0, lastNoHandUiAt = 0, cameraSessionId = 0;
     const detectorCanvas=document.createElement('canvas'); const detectorContext=detectorCanvas.getContext('2d',{alpha:false,desynchronized:true});
@@ -264,7 +264,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js?v=28',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=29',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -303,6 +303,7 @@
         if(signsJson?.signs) initSignGuide(signsJson);
         if(USE_TRAINED_MODEL && modelJson && modelBin){
           wordModel=prepareSequenceModel(modelJson,modelBin);
+          if(wordModel) signStabilizer=createSignStabilizer({prefixWords:wordModel.prefixWords});
           wordModelReady=Boolean(wordModel);
           if(wordModel){ initInferenceWorker(modelJson,modelBin); populateLabelOptions(); syncPrototypes(); }
           updateModelHint();
@@ -349,8 +350,8 @@
       clearTimeout(pendingSpeak);
       pendingSpeak=setTimeout(()=>{ if(sentence.text) speak(sentence.text); },1200);
     }
-    function addWord(label){
-      if(!sentence.add(label)) return false;
+    function addWord(label,replaces=''){
+      if(!(replaces?sentence.replaceLast(replaces,label):sentence.add(label))) return false;
       renderSentence(); scheduleSentenceSpeech(); haptic(14);
       const text=$('sentenceText');
       text.classList.remove('pop'); void text.offsetWidth; text.classList.add('pop');
@@ -417,7 +418,7 @@
       return wordModel?.displayNames?.[label] || guideData?.signs?.[label]?.display || String(label||'').replace(/_/g,' ');
     }
     function stabilizerOverrides(){
-      const s=Math.max(0.6,Math.min(0.95,settings.threshold||0.82));
+      const s=Math.max(0.6,Math.min(0.95,settings.threshold||0.85));
       return {
         minConfidence: 0.28 + (s - 0.60) * 0.95,
         minMargin: 0.08 + (s - 0.60) * 0.40,
@@ -438,7 +439,7 @@
         updateHoldBar(`Matched "${shown}"`,`${stab.quality}%`,1,false);
         if(stab.commit){
           $('translationSub').textContent=`Locked "${shown}" · ${stab.quality}% confidence`;
-          addWord(shown);
+          addWord(shown,stab.replaces?displayLabel(stab.replaces):'');
         }
       }else{
         const hint=stab.label?`${displayLabel(stab.label)} · ${stab.quality}%`:'Keep signing clearly';

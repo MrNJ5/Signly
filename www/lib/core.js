@@ -247,6 +247,14 @@ export function createSentenceStore({ limit = 20, cooldownMs = 900 } = {}) {
       lastAddAt = now;
       return true;
     },
+    // Swap the last word for a fuller one (compound signs); falls back to add() if it is no longer last.
+    replaceLast(previous, word, now = Date.now()) {
+      const clean = String(word || '').trim();
+      if (!clean || words[words.length - 1] !== previous) return this.add(word, now);
+      words[words.length - 1] = clean;
+      lastAddAt = now;
+      return true;
+    },
     undo() {
       return words.pop() ?? null;
     },
@@ -590,6 +598,7 @@ export function prepareSequenceModel(json, binBuffer) {
     categories: json.categories || {},
     backgroundLabel: json.backgroundLabel || '__background__',
     metrics: json.metrics || null,
+    prefixWords: json.prefixWords || {},
     mean: Float32Array.from(json.mean),
     std: Float32Array.from(json.std),
     stem: { fc: unpackLin(json.stem.fc), norm: unpackLn(json.stem.norm) },
@@ -963,6 +972,8 @@ export function createSignStabilizer({
   maxEntropy = 2.2,
   lockMs = 380,
   sameWordRearmMs = 2600,
+  prefixWords = {},
+  replaceMs = 2000,
 } = {}) {
   let ema = null;
   let pendingLabel = '';
@@ -1043,10 +1054,12 @@ export function createSignStabilizer({
         return { state: 'locked', label: label1, quality, margin, progress: 1, commit: false };
       }
 
+      // Compound signs start like a shorter word (grandfather starts as father): the full word replaces it.
+      const replaces = now - lastLockedAt <= replaceMs && prefixWords[label1]?.includes(lastLockedLabel) ? lastLockedLabel : '';
       lastLockedLabel = label1;
       lastLockedAt = now;
       sawTransitionSinceLock = false;
-      return { state: 'locked', label: label1, quality, margin, progress: 1, commit: true };
+      return { state: 'locked', label: label1, quality, margin, progress: 1, commit: true, replaces };
     },
   };
 }

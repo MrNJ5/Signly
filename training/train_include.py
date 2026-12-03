@@ -358,6 +358,98 @@ def bg_rejection(model, ds: WindowDataset, mean, std, bg_idx, n: int = 400) -> f
     return round(float(rejected.mean()), 4)
 
 
+# app.js DEFAULT_SETTINGS.threshold: keep in step so the app-level checks score what users get.
+DEFAULT_STRICTNESS = 0.85
+
+
+def app_gate(strictness: float = DEFAULT_STRICTNESS) -> dict:
+    """app.js stabilizerOverrides(): the strictness slider mapped to stabilizer thresholds."""
+    s = max(0.6, min(0.95, strictness))
+    return {"conf": 0.28 + (s - 0.60) * 0.95, "marg": 0.08 + (s - 0.60) * 0.40,
+            "ent": 2.85 - (s - 0.60) * 2.5, "lock_ms": round(280 + (s - 0.60) * 450)}
+
+
+def stabilize(probs: np.ndarray, bg_idx: int, prefix: dict[int, set[int]] | None = None, dt: int = 65,
+              conf: float = 0.489, marg: float = 0.168, ent: float = 2.3, lock_ms: int = 379,
+              alpha: float = 0.45, rearm_ms: int = 2600, replace_ms: int = 2000) -> list[int]:
+    """Port of createSignStabilizer (core.js) + the sentence it builds: the words a user would see.
+    prefix[x] holds shorter words that x starts like; x committed soon after one replaces it."""
+    ema, pend, since, last, last_at, saw, out = None, -1, 0, -1, -1e9, True, []
+    for i, pr in enumerate(probs):
+        now = 1000 + i * dt
+        ema = pr.copy() if ema is None else (1 - alpha) * ema + alpha * pr
+        t1, t2 = np.argsort(-ema)[:2]
+        nz = ema[ema > 1e-8]
+        if t1 == bg_idx or ema[t1] < conf or ema[t1] - ema[t2] < marg or float(-(nz * np.log(nz)).sum()) > ent:
+            pend, since, saw = -1, 0, True
+            continue
+        if t1 != pend:
+            pend, since = t1, now
+            continue
+        if now - since < lock_ms or not (t1 != last or saw or now - last_at > rearm_ms):
+            continue
+        if prefix and out and out[-1] == last and now - last_at <= replace_ms and last in prefix.get(int(t1), ()):
+            out[-1] = int(t1)
+        else:
+            out.append(int(t1))
+        last, last_at, saw = int(t1), now, False
+    return out
+
+
+def clip_window_probs(model, seq: np.ndarray, mean, std) -> np.ndarray:
+    ends = range(min(len(seq), MIN_FRAMES), len(seq) + 1)
+    return predict_batch(model, [normalize(seq[max(0, e - WINDOW):e], mean, std) for e in ends])
+
+
+def mine_prefix_words(model, feats_v, clip_ids, labels, mean, std, bg_idx, gate: dict,
+                      min_count: int = 2, min_share: float = 0.1) -> dict[int, set[int]]:
+    """Compound signs (grandfather = father + ...): on single clips of word x the stabilizer first
+    commits a shorter word y, then x. Pairs seen in >= min_count and >= min_share of x's clips."""
+    seen, total = Counter(), Counter()
+    for c, y in zip(clip_ids, labels):
+        total[y] += 1
+        words = stabilize(clip_window_probs(model, feats_v[c], mean, std), bg_idx, **gate)
+        if y in words:
+            for w in set(words[:words.index(y)]) - {y}:
+                seen[(y, w)] += 1
+    prefix = defaultdict(set)
+    for (x, w), n in seen.items():
+        if n >= min_count and n / total[x] >= min_share:
+            prefix[x].add(w)
+    return dict(prefix)
+
+
+def app_stream_eval(model, feats_v, clip_ids, labels, mean, std, bg_idx, gate: dict,
+                    prefix: dict[int, set[int]] | None, seed: int = 7, pairs: int = 1000) -> dict:
+    """Back-to-back test clips through the app's stabilizer: how often the sentence gains a word that is
+    neither A nor B, and how often A and B both appear."""
+    rng = random.Random(seed)
+    false = both = rec_b = n = 0
+    while n < pairs:
+        a, b = rng.sample(range(len(clip_ids)), 2)
+        fa, fb = feats_v[clip_ids[a]], feats_v[clip_ids[b]]
+        if len(fa) < 4 or len(fb) < 4 or labels[a] == labels[b]:
+            continue
+        words = stabilize(clip_window_probs(model, np.concatenate([fa, fb]), mean, std), bg_idx, prefix, **gate)
+        false += any(w not in (labels[a], labels[b]) for w in words)
+        rec_b += labels[b] in words
+        both += labels[a] in words and labels[b] in words
+        n += 1
+    return {"pairs": pairs, "falseWord": round(false / n, 4), "secondWordRecognised": round(rec_b / n, 4),
+            "bothWords": round(both / n, 4)}
+
+
+def load_extra_samples(path: Path, lab: dict[str, int]) -> list[tuple[str, np.ndarray]]:
+    """App export (Admin, Export): holistic samples of known words; older 126-value samples are skipped."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    out = []
+    for smp in data.get("samples", []) if isinstance(data, dict) else []:
+        frames = smp.get("frames") or []
+        if smp.get("label") in lab and len(frames) >= 8 and all(len(f) == STATIC_DIM for f in frames):
+            out.append((smp["label"], np.asarray(frames, dtype=np.float32)))
+    return out
+
+
 def update_ema(ema_model, model, decay: float) -> None:
     with torch.no_grad():
         for pe, p in zip(ema_model.parameters(), model.parameters()):
@@ -378,6 +470,8 @@ def main() -> None:
     ap.add_argument("--device", default="cpu", help="cpu, cuda (ZLUDA) or dml")
     ap.add_argument("--train-on-val", action="store_true",
                     help="also train on the val split and keep the final EMA weights (val scores become optimistic)")
+    ap.add_argument("--extra-samples", type=Path, action="append", default=[],
+                    help="app sample export (JSON); train split only, each sample counted 3 times")
     ap.add_argument("--no-export", action="store_true", help="train and report only")
     ap.add_argument("--threads", type=int, default=os.cpu_count() or 8, help="torch CPU threads")
     args = ap.parse_args()
@@ -410,6 +504,16 @@ def main() -> None:
           f"classes={len(word_labels)}+bg")
     if args.train_on_val:
         split["train"] = split["train"] + split["val"]
+    for path in args.extra_samples:
+        extra = load_extra_samples(path, lab)
+        for label, seq in extra:
+            clips_u.append({"label": label, "member": f"sample:{path.name}:{len(clips_u)}"})
+            y_all.append(lab[label])
+            # shortcut: one recorded take fills every replay variant (no raw landmarks to re-replay)
+            for fv in feats:
+                fv.append(seq)
+            split["train"] += [len(clips_u) - 1] * 3
+        print(f"Extra samples from {path.name}: {len(extra)} used")
 
     train_windows = [last_window(feats[0][i]) for i in split["train"]]
     stacked = np.concatenate([sequence_to_tensor(w, window=WINDOW) for w in train_windows])
@@ -493,8 +597,15 @@ def main() -> None:
         "testMirror": evaluate(final, feats[4], test_ids, test_y, mean, std, bg_idx, all_labels),
         "backgroundRejection": bg_rejection(final, train_ds, mean, std, bg_idx),
         "testStream": stream_eval(final, feats[0], test_ids, test_y, mean, std, bg_idx),
+        "strictness": DEFAULT_STRICTNESS,
         "split": {k: [clips_u[i]["member"] for i in v] for k, v in split.items()},
     }
+    gate = app_gate()
+    train_once = sorted(set(split["train"]))
+    prefix = mine_prefix_words(final, feats[0], train_once, [y_all[i] for i in train_once], mean, std, bg_idx, gate)
+    report["prefixWords"] = {all_labels[x]: sorted(all_labels[w] for w in ws) for x, ws in sorted(prefix.items())}
+    report["testAppStream"] = app_stream_eval(final, feats[0], test_ids, test_y, mean, std, bg_idx, gate, None)
+    report["testAppStreamPrefix"] = app_stream_eval(final, feats[0], test_ids, test_y, mean, std, bg_idx, gate, prefix)
     REPORTS.mkdir(parents=True, exist_ok=True)
     rpath = REPORTS / f"train-{datetime.now():%Y%m%d-%H%M}-{args.device}.json"
     rpath.write_text(json.dumps(report, indent=1), encoding="utf-8")
@@ -505,6 +616,9 @@ def main() -> None:
               f"prec={r['macroPrecision']:.4f} bestWindow={r['bestWindowTop1']:.4f}")
     print(f"Background rejection: {report['backgroundRejection']:.4f}  median step {report['medianStepMs']} ms")
     print(f"Continuous stream: {report['testStream']}")
+    print(f"App stream (strictness {DEFAULT_STRICTNESS}): {report['testAppStream']}")
+    print(f"App stream + compound replace: {report['testAppStreamPrefix']}")
+    print(f"Compound signs: {report['prefixWords']}")
     weakest = sorted(report["test"]["perWord"].items(), key=lambda kv: kv[1])[:10]
     print("Weakest test words:", weakest)
     print(f"Report: {rpath}")
@@ -521,9 +635,12 @@ def main() -> None:
         "transitionRejectRate": report["backgroundRejection"],
         "streamSecondWordRecognised": report["testStream"]["secondWordRecognised"],
         "streamFalseThirdWord": report["testStream"]["falseThirdWord"],
+        "appStreamFalseWord": report["testAppStreamPrefix"]["falseWord"],
+        "appStreamBothWords": report["testAppStreamPrefix"]["bothWords"],
         "dataset": "daskoushik/include (videos re-extracted with browser MediaPipe tasks)",
     }
-    export_quantized_model(final, mean, std, all_labels, display, category, metrics, OUT_JSON, OUT_BIN)
+    export_quantized_model(final, mean, std, all_labels, display, category, metrics, OUT_JSON, OUT_BIN,
+                           prefix_words=report["prefixWords"])
     print(f"Exported {OUT_JSON} + {OUT_BIN} ({OUT_BIN.stat().st_size / 1024:.0f} KB)")
 
     # JS parity fixture: Python forward pass on real held-out windows.

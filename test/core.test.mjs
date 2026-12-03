@@ -218,6 +218,35 @@ test('continuous held-out stream recognizes all words in order without mixing fa
   assert.deepEqual(committed, stream.expectedWords);
 });
 
+test('compound sign replaces the shorter word its start looks like', () => {
+  const labels = ['father', 'grandfather', 'hello', '__background__'];
+  const stab = createSignStabilizer({ emaAlpha: 1, minConfidence: 0.5, minMargin: 0.1, maxEntropy: 2.2, lockMs: 200,
+    prefixWords: { grandfather: ['father'] } });
+  const sentence = createSentenceStore({ cooldownMs: 0 });
+  const feed = (p, t) => {
+    const r = stab.step(Float32Array.from(p), labels, '__background__', t);
+    if (r.commit) r.replaces ? sentence.replaceLast(r.replaces, r.label, t) : sentence.add(r.label, t);
+    return r;
+  };
+  // father locks, a short dip, then grandfather locks within replaceMs: it replaces father
+  [0, 100, 250].forEach((t) => feed([0.9, 0.05, 0.03, 0.02], 1000 + t));
+  feed([0.4, 0.4, 0.1, 0.1], 1350);
+  [0, 100, 250].forEach((t) => feed([0.05, 0.9, 0.03, 0.02], 1450 + t));
+  assert.deepEqual(sentence.words, ['grandfather']);
+  // a word outside the map, then grandfather long after: both stay
+  feed([0.02, 0.02, 0.06, 0.9], 2000);
+  [0, 100, 250].forEach((t) => feed([0.05, 0.05, 0.88, 0.02], 2100 + t));
+  feed([0.02, 0.02, 0.06, 0.9], 2500);
+  [0, 100, 250].forEach((t) => feed([0.05, 0.9, 0.03, 0.02], 2600 + t));
+  assert.deepEqual(sentence.words, ['grandfather', 'hello', 'grandfather']);
+  // father then grandfather after replaceMs: no replacement
+  feed([0.02, 0.02, 0.06, 0.9], 3000);
+  [0, 100, 250].forEach((t) => feed([0.9, 0.05, 0.03, 0.02], 3100 + t));
+  feed([0.02, 0.02, 0.06, 0.9], 3500);
+  [0, 100, 250].forEach((t) => feed([0.05, 0.9, 0.03, 0.02], 5500 + t));
+  assert.deepEqual(sentence.words, ['grandfather', 'hello', 'grandfather', 'father', 'grandfather']);
+});
+
 test('sentence store caps its length', () => {
   const store = createSentenceStore({ limit: 3, cooldownMs: 0 });
   ['a', 'b', 'c', 'd'].forEach((word, i) => store.add(word, i * 10));

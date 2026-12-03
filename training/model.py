@@ -156,6 +156,7 @@ def export_quantized_model(
     metrics: dict,
     json_path: Path,
     bin_path: Path,
+    prefix_words: dict[str, list[str]] | None = None,
 ) -> None:
     model.eval()
     sd = {k: v.detach().cpu().numpy() for k, v in model.state_dict().items()}
@@ -220,6 +221,7 @@ def export_quantized_model(
         "categories": category_map,
         "backgroundLabel": "__background__",
         "metrics": metrics,
+        "prefixWords": prefix_words or {},  # word -> shorter words its start looks like (createSignStabilizer)
         "mean": pack_f32(mean),
         "std": pack_f32(std),
         "stem": {
