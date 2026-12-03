@@ -791,7 +791,7 @@
       border-radius: 999px;
       padding: 2px 7px;
     }
-    .guide-modal { width: min(100%, 820px); max-height: 90dvh; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+    .guide-modal { width: min(100%, 1100px); max-height: 90dvh; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
     .guide-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex: 0 0 auto; }
     .guide-head p { margin: 2px 0 0; }
     .icon-close {
@@ -852,7 +852,7 @@
     }
     .cat-pill.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
-    .guide-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 14px; align-items: start; min-height: 0; flex: 1; overflow-y: auto; padding-right: 2px; }
+    .guide-body { display: grid; grid-template-columns: minmax(220px, 0.7fr) minmax(0, 1.3fr); gap: 14px; align-items: start; min-height: 0; flex: 1; overflow-y: auto; padding-right: 2px; }
     .guide-list-wrap { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
     .guide-list-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); padding: 0 2px; }
     .guide-list {
@@ -917,7 +917,10 @@
       overflow: hidden;
       background: var(--guide-stage);
       border: 1px solid var(--line);
-      aspect-ratio: 380 / 310;
+      aspect-ratio: 1 / 1;
+      max-height: 64dvh;
+      margin-inline: auto;
+      width: 100%;
     }
     .guide-canvas-box canvas { width: 100%; height: 100%; display: block; }
     .guide-phase-pill {
@@ -1598,7 +1601,7 @@
               </div>
             </div>
             <div class="guide-canvas-box">
-              <canvas id="guideCanvas" width="380" height="310"></canvas>
+              <canvas id="guideCanvas" width="600" height="600" role="img" aria-label="Animated signer showing how to perform the selected sign"></canvas>
               <span class="guide-phase-pill" id="guidePhasePill">Prepare</span>
               <div class="guide-legend" aria-hidden="true">
                 <span><i class="legend-dot right"></i>Right</span>
@@ -1648,6 +1651,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=30"></script>
+  <script type="module" src="./app.js?v=31"></script>
 </body>
 </html>

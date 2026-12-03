@@ -974,13 +974,43 @@ export function createSignStabilizer({
   sameWordRearmMs = 2600,
   prefixWords = {},
   replaceMs = 2000,
+  // A quick sign can end before it is held for lockMs: when the sign ends with nothing locked, its
+  // strongest candidate (top word in >= flushHits steps, peak >= flushConfidence) is committed.
+  flushConfidence = 0.35,
+  flushMargin = 0.08,
+  flushHits = 2,
+  refStepMs = 95,
 } = {}) {
   let ema = null;
+  let lastStepAt = 0;
   let pendingLabel = '';
   let pendingSince = 0;
   let lastLockedLabel = '';
   let lastLockedAt = -Infinity;
   let sawTransitionSinceLock = false;
+  let segment = new Map();
+  let segmentCommitted = false;
+
+  const commit = (label, now) => {
+    // Compound signs start like a shorter word (grandfather starts as father): the full word replaces it.
+    const replaces = now - lastLockedAt <= replaceMs && prefixWords[label]?.includes(lastLockedLabel) ? lastLockedLabel : '';
+    lastLockedLabel = label;
+    lastLockedAt = now;
+    sawTransitionSinceLock = false;
+    segment = new Map();
+    segmentCommitted = true;
+    return replaces;
+  };
+  // Ends the current sign; returns the flushed label or ''.
+  const endSegment = (now) => {
+    let best = '', peak = 0, hits = 0;
+    if (!segmentCommitted) for (const [label, s] of segment) if (s.peak > peak) { best = label; peak = s.peak; hits = s.hits; }
+    const ok = best && hits >= flushHits && peak >= flushConfidence
+      && (best !== lastLockedLabel || sawTransitionSinceLock || now - lastLockedAt > sameWordRearmMs);
+    segment = new Map();
+    segmentCommitted = false;
+    return ok ? { label: best, quality: Math.round(100 * peak) } : null;
+  };
 
   return {
     reset() {
@@ -988,6 +1018,15 @@ export function createSignStabilizer({
       pendingLabel = '';
       pendingSince = 0;
       sawTransitionSinceLock = true;
+      segment = new Map();
+      segmentCommitted = false;
+    },
+    // Hands left the camera: commit the sign if it ended before locking, then reset.
+    end(now = Date.now()) {
+      const best = endSegment(now);
+      const replaces = best ? commit(best.label, now) : '';
+      this.reset();
+      return best ? { state: 'locked', label: best.label, quality: best.quality, progress: 1, commit: true, replaces } : null;
     },
     step(probs, labels, backgroundLabel = '__background__', now = Date.now(), overrides = {}) {
       const confReq = overrides.minConfidence ?? minConfidence;
@@ -1001,7 +1040,13 @@ export function createSignStabilizer({
       }
 
       if (!ema || ema.length !== probs.length) ema = new Float32Array(probs);
-      else for (let i = 0; i < probs.length; i++) ema[i] = (1 - emaAlpha) * ema[i] + emaAlpha * probs[i];
+      else {
+        // Same time constant at any prediction rate, so a slow device does not smear a fast sign away.
+        const dt = Math.max(30, Math.min(400, now - lastStepAt || refStepMs));
+        const a = 1 - Math.pow(1 - emaAlpha, dt / refStepMs);
+        for (let i = 0; i < probs.length; i++) ema[i] = (1 - a) * ema[i] + a * probs[i];
+      }
+      lastStepAt = now;
 
       let top1 = 0, top2 = 1;
       if (ema[1] > ema[0]) { top1 = 1; top2 = 0; }
@@ -1022,13 +1067,30 @@ export function createSignStabilizer({
       const quality = Math.round(100 * p1);
       const candidates = topWordCandidates(ema, labels, backgroundLabel, 3);
 
-      if (label1 === backgroundLabel || p1 < confReq || margin < margReq || entropy > entReq) {
+      if (label1 === backgroundLabel) {
+        const best = endSegment(now);
+        pendingLabel = '';
+        pendingSince = 0;
+        sawTransitionSinceLock = true;
+        if (best) {
+          const replaces = commit(best.label, now);
+          sawTransitionSinceLock = true;
+          return { state: 'locked', label: best.label, quality: best.quality, margin, progress: 1, commit: true, replaces };
+        }
+        return { state: 'transition', label: '', quality, margin, progress: 0, commit: false, candidates };
+      }
+      if (margin >= flushMargin) {
+        const s = segment.get(label1);
+        if (s) { s.hits++; s.peak = Math.max(s.peak, p1); } else segment.set(label1, { peak: p1, hits: 1 });
+      }
+
+      if (p1 < confReq || margin < margReq || entropy > entReq) {
         pendingLabel = '';
         pendingSince = 0;
         sawTransitionSinceLock = true;
         return {
-          state: label1 === backgroundLabel ? 'transition' : 'uncertain',
-          label: label1 === backgroundLabel ? '' : label1,
+          state: 'uncertain',
+          label: label1,
           quality,
           margin,
           progress: 0,
@@ -1054,11 +1116,7 @@ export function createSignStabilizer({
         return { state: 'locked', label: label1, quality, margin, progress: 1, commit: false };
       }
 
-      // Compound signs start like a shorter word (grandfather starts as father): the full word replaces it.
-      const replaces = now - lastLockedAt <= replaceMs && prefixWords[label1]?.includes(lastLockedLabel) ? lastLockedLabel : '';
-      lastLockedLabel = label1;
-      lastLockedAt = now;
-      sawTransitionSinceLock = false;
+      const replaces = commit(label1, now);
       return { state: 'locked', label: label1, quality, margin, progress: 1, commit: true, replaces };
     },
   };

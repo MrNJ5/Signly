@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=30';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=30';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=31';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=31';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -259,7 +259,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js?v=30',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=31',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -478,14 +478,16 @@
           }
         }else if(!features&&!isRecording&&!isCountdown&&now-lastHandsAt>=HAND_LOSS_RESET_MS){
           // A missed detection frame is common; only a sustained absence ends the sign (training never resets on brief gaps).
-          landmarkPipeline.clearWindow();signStabilizer.reset();pendingPrediction='';renderGuesses(null);
+          const ended=signStabilizer.end(now);
+          landmarkPipeline.clearWindow();pendingPrediction='';renderGuesses(null);
+          if(ended) addWord(displayLabel(ended.label),ended.replaces?displayLabel(ended.replaces):'');
           updateHoldBar('Ready. Show a sign to the camera','',0,false);
           $('translationSub').textContent='Hold a sign briefly until it locks into the sentence.';
         }
       }
     }
     let handsShown=false, poseCostShare=0, lastHandsAt=-Infinity;
-    const HAND_LOSS_RESET_MS=400;
+    const HAND_LOSS_RESET_MS=550;
     function detectorSize(video){
       const maxDim=perf.detectorMax;
       const vw=video.videoWidth||640,vh=video.videoHeight||480,scale=Math.min(1,maxDim/Math.max(vw,vh));
@@ -1071,32 +1073,66 @@
       drawGuideFrame(sign,0);
       if($('guideModal').classList.contains('show')&&guidePlaying) startGuideAnimation();
     }
-    function interpPair(a,b,t){
-      if(!a && !b) return null;
-      if(!a) return b;
-      if(!b) return a;
-      const out=new Array(a.length);
-      for(let i=0;i<a.length;i++) out[i]=a[i]+(b[i]-a[i])*t;
+    // Catmull-Rom through the keyframes: smooth, human-paced motion instead of straight jumps between poses.
+    function guideTrack(frames,slot,fPos){
+      const n=frames.length, i1=Math.floor(fPos), t=fPos-i1;
+      const at=(i)=>frames[Math.max(0,Math.min(n-1,i))][slot];
+      const p1=at(i1), p2=at(i1+1);
+      if(!p1||!p2) return t<0.5?(p1||p2):(p2||p1);
+      const p0=at(i1-1)||p1, p3=at(i1+2)||p2;
+      const t2=t*t, t3=t2*t, out=new Array(p1.length);
+      for(let k=0;k<p1.length;k++){
+        out[k]=0.5*(2*p1[k]+(p2[k]-p0[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(3*p1[k]-p0[k]-3*p2[k]+p3[k])*t3);
+      }
       return out;
     }
-    function drawGuideHand(ctx,pts,color,jointColor,tx,ty){
-      if(!pts) return;
-      ctx.lineWidth=2.3;
-      ctx.strokeStyle=color;
+    const GUIDE_SKIN='#e2b294', GUIDE_SKIN_EDGE='#9a6248', GUIDE_SHIRT='#475f7b', GUIDE_SHIRT_EDGE='#26364a', GUIDE_HAIR='#2b211c';
+    const GUIDE_HAND_EDGE={r:'#047857',l:'#1d4ed8'};
+    const GUIDE_FINGERS=[[17,18,19,20],[13,14,15,16],[9,10,11,12],[5,6,7,8],[1,2,3,4]];
+    // Two-bone IK: tracked pose elbows lag or jump when hands are near the face, so the elbow is placed
+    // from shoulder and wrist with human arm lengths. Elbows hang down when signing; the tracked elbow
+    // only breaks a near tie.
+    function guideElbow(sh,wr,hint,U,F){
+      const dx=wr[0]-sh[0], dy=wr[1]-sh[1], d=Math.hypot(dx,dy)||1;
+      const r=Math.max(Math.abs(U-F)+1,Math.min(d,U+F-1));
+      const a=(U*U-F*F+r*r)/(2*r), h=Math.sqrt(Math.max(0,U*U-a*a));
+      const ux=dx/d, uy=dy/d, bx=sh[0]+ux*a, by=sh[1]+uy*a;
+      const c1=[bx-uy*h,by+ux*h], c2=[bx+uy*h,by-ux*h];
+      if(Math.abs(c1[1]-c2[1])>0.15*U) return c1[1]>c2[1]?c1:c2;
+      const dist=(p)=>Math.hypot(p[0]-hint[0],p[1]-hint[1]);
+      return dist(c1)<=dist(c2)?c1:c2;
+    }
+    // A limb as a rounded capsule with a darker outline.
+    function guideLimb(ctx,a,b,width,fill,edge){
       ctx.lineCap='round';
-      ctx.lineJoin='round';
-      for(const [a,b] of HAND_LINKS){
-        ctx.beginPath();
-        ctx.moveTo(tx(pts[a*2]),ty(pts[a*2+1]));
-        ctx.lineTo(tx(pts[b*2]),ty(pts[b*2+1]));
-        ctx.stroke();
-      }
-      for(let i=0;i<21;i++){
-        const isTip=i===4||i===8||i===12||i===16||i===20;
-        ctx.beginPath();
-        ctx.arc(tx(pts[i*2]),ty(pts[i*2+1]),isTip?3.5:2.2,0,Math.PI*2);
-        ctx.fillStyle=isTip?'#ffffff':jointColor;
-        ctx.fill();
+      ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]);
+      ctx.strokeStyle=edge; ctx.lineWidth=width+3; ctx.stroke();
+      ctx.strokeStyle=fill; ctx.lineWidth=width; ctx.stroke();
+    }
+    // Filled palm and tapered fingers so the handshape reads like a real hand. P(i) gives canvas [x,y].
+    function drawGuideHand(ctx,P,edge){
+      const w=P(0), m=P(9);
+      const palm=Math.hypot(m[0]-w[0],m[1]-w[1]);
+      const fw=Math.max(3,palm*0.27);
+      ctx.lineJoin='round'; ctx.lineCap='round';
+      ctx.beginPath();
+      [0,1,5,9,13,17].forEach((i,k)=>{ const p=P(i); k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]); });
+      ctx.closePath();
+      ctx.strokeStyle=edge; ctx.lineWidth=fw+3; ctx.stroke();
+      ctx.strokeStyle=GUIDE_SKIN; ctx.lineWidth=fw; ctx.stroke();
+      ctx.fillStyle=GUIDE_SKIN; ctx.fill();
+      for(const f of GUIDE_FINGERS){
+        // outline pass, then fill pass, so neighbouring fingers stay visually separate
+        for(const pass of [0,1]){
+          for(let k=0;k<f.length-1;k++){
+            const a=P(f[k]), b=P(f[k+1]), width=fw*(1-0.12*k);
+            ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]);
+            ctx.strokeStyle=pass?GUIDE_SKIN:edge; ctx.lineWidth=pass?width:width+3; ctx.stroke();
+          }
+        }
+        const tip=P(f[f.length-1]);
+        ctx.beginPath(); ctx.arc(tip[0],tip[1],Math.max(1.2,fw*0.22),0,Math.PI*2);
+        ctx.fillStyle='rgba(255,236,226,0.85)'; ctx.fill();
       }
     }
     function drawGuideFrame(sign,tNorm){
@@ -1104,7 +1140,7 @@
       if(!canvas||!sign?.frames?.length) return;
       const ctx=canvas.getContext('2d');
       const dpr=Math.min(2,window.devicePixelRatio||1);
-      const cw=canvas.clientWidth||380, ch=canvas.clientHeight||310;
+      const cw=canvas.clientWidth||380, ch=canvas.clientHeight||380;
       if(canvas.width!==Math.round(cw*dpr)||canvas.height!==Math.round(ch*dpr)){
         canvas.width=Math.round(cw*dpr); canvas.height=Math.round(ch*dpr);
       }
@@ -1113,82 +1149,127 @@
 
       const frames=sign.frames;
       const fPos=Math.max(0,Math.min(frames.length-1,tNorm*(frames.length-1)));
-      const i0=Math.floor(fPos), i1=Math.min(frames.length-1,i0+1), frac=fPos-i0;
-      const f0=frames[i0], f1=frames[i1];
-      const pose=interpPair(f0.p,f1.p,frac);
-      const lh=interpPair(f0.l,f1.l,frac);
-      const rh=interpPair(f0.r,f1.r,frac);
+      const i0=Math.floor(fPos);
+      const pose=guideTrack(frames,'p',fPos);
+      const hands={l:guideTrack(frames,'l',fPos),r:guideTrack(frames,'r',fPos)};
 
-      const scale=Math.min(cw,ch)/1000;
-      const ox=(cw-1000*scale)/2, oy=(ch-1000*scale)/2;
+      // View: x 0-1000, y 40-1120 (above the head to hands resting at the lap) fitted into the canvas.
+      const scale=Math.min(cw/1000,ch/1080);
+      const ox=(cw-1000*scale)/2, oy=(ch-1080*scale)/2-40*scale;
       const tx=(v)=>ox+(guideMirror?1000-v:v)*scale;
       const ty=(v)=>oy+v*scale;
+      const pt=(arr,i)=>[tx(arr[i*2]),ty(arr[i*2+1])];
 
-      // Subtle architectural backdrop grid
-      ctx.strokeStyle='rgba(255,255,255,0.045)';
-      ctx.lineWidth=1;
-      for(let g=200;g<=800;g+=200){
-        ctx.beginPath(); ctx.moveTo(ox+g*scale,10); ctx.lineTo(ox+g*scale,ch-10); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(10,oy+g*scale); ctx.lineTo(cw-10,oy+g*scale); ctx.stroke();
-      }
+      const bg=ctx.createRadialGradient(cw/2,ch*0.42,10,cw/2,ch*0.42,Math.max(cw,ch)*0.75);
+      bg.addColorStop(0,'#1b2330'); bg.addColorStop(1,'#07090d');
+      ctx.fillStyle=bg; ctx.fillRect(0,0,cw,ch);
 
-      // Upper-body reference silhouette (nose/head, shoulders, arms)
       if(pose){
-        const noseX=tx(pose[0]), noseY=ty(pose[1]);
-        const mouthX=tx(pose[2]), mouthY=ty(pose[3]);
-        const lshX=tx(pose[4]), lshY=ty(pose[5]);
-        const rshX=tx(pose[6]), rshY=ty(pose[7]);
-        const lelX=tx(pose[8]), lelY=ty(pose[9]);
-        const relX=tx(pose[10]), relY=ty(pose[11]);
-        const lwX=tx(pose[12]), lwY=ty(pose[13]);
-        const rwX=tx(pose[14]), rwY=ty(pose[15]);
-        const shDist=Math.max(40,Math.hypot(lshX-rshX,lshY-rshY));
-        const headR=shDist*0.26;
+        const nose=pt(pose,0), mouth=pt(pose,1), lsh=pt(pose,2), rsh=pt(pose,3);
+        const lel=pt(pose,4), rel=pt(pose,5);
+        const shW=Math.max(30,Math.hypot(rsh[0]-lsh[0],rsh[1]-lsh[1]));
+        const mid=[(lsh[0]+rsh[0])/2,(lsh[1]+rsh[1])/2];
+        // Perpendicular to the shoulder line, pointing down the body.
+        let ux=(rsh[0]-lsh[0])/shW, uy=(rsh[1]-lsh[1])/shW, dx=-uy, dy=ux;
+        if(dy<0){ dx=-dx; dy=-dy; }
+        const along=(p,s,d)=>[p[0]+ux*s+dx*d,p[1]+uy*s+dy*d];
+        const lsign=Math.sign((lsh[0]-mid[0])*ux+(lsh[1]-mid[1])*uy)||-1;
+        // Hips are not tracked well on seated signers: the waist follows the shoulders.
+        const lhip=along(lsh,-lsign*0.1*shW,1.55*shW), rhip=along(rsh,lsign*0.1*shW,1.55*shW);
+        const eyes=pose.length>=20?[pt(pose,8),pt(pose,9)]:null;
+        const eyeMid=eyes?[(eyes[0][0]+eyes[1][0])/2,(eyes[0][1]+eyes[1][1])/2]:[nose[0],nose[1]-0.08*shW];
+        const head=[eyeMid[0]*0.6+mouth[0]*0.4,eyeMid[1]*0.6+mouth[1]*0.4-0.06*shW];
+        const rx=0.27*shW, ry=0.35*shW;
+        const tilt=eyes?Math.atan2(eyes[1][1]-eyes[0][1],eyes[1][0]-eyes[0][0]):0;
+        const headTilt=Math.abs(tilt)>Math.PI/2?tilt-Math.sign(tilt)*Math.PI:tilt;
 
-        ctx.strokeStyle='rgba(161,161,170,0.28)';
-        ctx.lineWidth=2.5;
-        ctx.lineCap='round';
+        // Neck, then torso over it.
+        guideLimb(ctx,along(mid,0,-0.05*shW),[head[0],head[1]+ry*0.6],0.2*shW,GUIDE_SKIN,GUIDE_SKIN_EDGE);
+        const shirt=ctx.createLinearGradient(mid[0],mid[1],mid[0],mid[1]+1.6*shW);
+        shirt.addColorStop(0,GUIDE_SHIRT); shirt.addColorStop(1,GUIDE_SHIRT_EDGE);
+        const lo=along(lsh,lsign*0.1*shW,0.04*shW), ro=along(rsh,-lsign*0.1*shW,0.04*shW);
+        const neckBase=along(mid,0,-0.12*shW), hipMid=along(mid,0,1.62*shW);
         ctx.beginPath();
-        ctx.ellipse(noseX,noseY-headR*0.1,headR*0.85,headR*1.08,0,0,Math.PI*2);
-        ctx.stroke();
+        ctx.moveTo(lo[0],lo[1]);
+        ctx.quadraticCurveTo(neckBase[0],neckBase[1],ro[0],ro[1]);
+        ctx.quadraticCurveTo(...along(ro,0,0.8*shW),rhip[0],rhip[1]);
+        ctx.quadraticCurveTo(hipMid[0],hipMid[1],lhip[0],lhip[1]);
+        ctx.quadraticCurveTo(...along(lo,0,0.8*shW),lo[0],lo[1]);
+        ctx.closePath();
+        ctx.fillStyle=shirt; ctx.fill();
+        ctx.strokeStyle=GUIDE_SHIRT_EDGE; ctx.lineWidth=2; ctx.stroke();
+        // Collar
+        ctx.beginPath(); ctx.ellipse(mid[0],mid[1]-0.04*shW,0.13*shW,0.07*shW,headTilt,0,Math.PI);
+        ctx.fillStyle=GUIDE_SKIN; ctx.fill();
 
-        // Torso / shoulders / arms
-        ctx.strokeStyle='rgba(161,161,170,0.34)';
-        ctx.lineWidth=3.2;
-        ctx.beginPath();
-        ctx.moveTo(lshX,lshY); ctx.lineTo(rshX,rshY);
-        ctx.moveTo(lshX,lshY); ctx.lineTo(lelX,lelY); ctx.lineTo(lwX,lwY);
-        ctx.moveTo(rshX,rshY); ctx.lineTo(relX,relY); ctx.lineTo(rwX,rwY);
-        ctx.stroke();
+        // Head: ears, face, hair, eyes and mouth so the facing direction is clear.
+        ctx.save();
+        ctx.translate(head[0],head[1]); ctx.rotate(headTilt);
+        for(const s of [-1,1]){
+          ctx.beginPath(); ctx.ellipse(s*rx*0.98,ry*0.05,rx*0.16,ry*0.22,0,0,Math.PI*2);
+          ctx.fillStyle=GUIDE_SKIN; ctx.fill(); ctx.strokeStyle=GUIDE_SKIN_EDGE; ctx.lineWidth=1.5; ctx.stroke();
+        }
+        ctx.beginPath(); ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);
+        ctx.fillStyle=GUIDE_SKIN; ctx.fill();
+        ctx.save(); ctx.clip();
+        ctx.fillStyle=GUIDE_HAIR; ctx.beginPath(); ctx.ellipse(0,-ry*0.55,rx*1.1,ry*0.62,0,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+        ctx.beginPath(); ctx.ellipse(0,0,rx,ry,0,0,Math.PI*2);
+        ctx.strokeStyle=GUIDE_SKIN_EDGE; ctx.lineWidth=2; ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle='#1f1612';
+        const eyeR=Math.max(1.5,0.03*shW);
+        for(const e of (eyes||[[eyeMid[0]-0.09*shW,eyeMid[1]],[eyeMid[0]+0.09*shW,eyeMid[1]]])){ ctx.beginPath(); ctx.arc(e[0],e[1],eyeR,0,Math.PI*2); ctx.fill(); }
+        ctx.strokeStyle='#8c4a3c'; ctx.lineWidth=Math.max(1.5,0.022*shW); ctx.lineCap='round';
+        ctx.beginPath(); ctx.moveTo(mouth[0]-0.07*shW,mouth[1]); ctx.quadraticCurveTo(mouth[0],mouth[1]+0.035*shW,mouth[0]+0.07*shW,mouth[1]); ctx.stroke();
 
-        ctx.fillStyle='rgba(255,255,255,0.22)';
-        ctx.beginPath(); ctx.arc(noseX,noseY,2.2,0,Math.PI*2); ctx.fill();
-        ctx.beginPath(); ctx.arc(mouthX,mouthY,2,0,Math.PI*2); ctx.fill();
+        // Motion trail of each hand's wrist up to now.
+        for(const [slot,rgb] of [['l','96,165,250'],['r','16,185,129']]){
+          const pts=[];
+          for(let k=0;k<=i0;k++){ const h=frames[k][slot]; if(h) pts.push([tx(h[0]),ty(h[1])]); }
+          if(hands[slot]) pts.push([tx(hands[slot][0]),ty(hands[slot][1])]);
+          for(let k=1;k<pts.length;k++){
+            ctx.strokeStyle=`rgba(${rgb},${(0.1+0.45*(k/pts.length)).toFixed(2)})`;
+            ctx.lineWidth=2+2*(k/pts.length);
+            ctx.beginPath(); ctx.moveTo(pts[k-1][0],pts[k-1][1]); ctx.lineTo(pts[k][0],pts[k][1]); ctx.stroke();
+          }
+        }
+
+        // Arms: sleeve, forearm to the tracked hand's wrist (or the pose wrist), then the hand.
+        for(const [slot,sh,elHint,wi] of [['l',lsh,lel,6],['r',rsh,rel,7]]){
+          const h=hands[slot];
+          const wrist=h?[tx(h[0]),ty(h[1])]:pt(pose,wi);
+          const el=guideElbow(sh,wrist,elHint,0.8*shW,0.72*shW);
+          guideLimb(ctx,sh,el,0.2*shW,GUIDE_SHIRT,GUIDE_SHIRT_EDGE);
+          guideLimb(ctx,el,wrist,0.13*shW,GUIDE_SKIN,GUIDE_SKIN_EDGE);
+          if(h){
+            drawGuideHand(ctx,(i)=>[tx(h[i*2]),ty(h[i*2+1])],GUIDE_HAND_EDGE[slot]);
+          }else{
+            // Untracked hand (usually resting): a relaxed hand along the forearm.
+            const fx=wrist[0]-el[0], fy=wrist[1]-el[1], fl=Math.hypot(fx,fy)||1;
+            const c=[wrist[0]+fx/fl*0.1*shW,wrist[1]+fy/fl*0.1*shW];
+            ctx.beginPath(); ctx.ellipse(c[0],c[1],0.12*shW,0.08*shW,Math.atan2(fy,fx),0,Math.PI*2);
+            ctx.fillStyle=GUIDE_SKIN; ctx.fill(); ctx.strokeStyle=GUIDE_HAND_EDGE[slot]; ctx.lineWidth=2; ctx.stroke();
+          }
+        }
       }
 
-      // Wrist motion trail up to current progress
-      const drawTrail=(slot,rgb)=>{
-        const pts=[];
-        for(let k=0;k<=i0;k++){
-          const h=frames[k][slot];
-          if(h) pts.push([tx(h[0]),ty(h[1])]);
-        }
-        const cur=slot==='l'?lh:rh;
-        if(cur) pts.push([tx(cur[0]),ty(cur[1])]);
-        if(pts.length<2) return;
-        for(let k=1;k<pts.length;k++){
-          const alpha=0.12+0.48*(k/pts.length);
-          ctx.strokeStyle=`rgba(${rgb},${alpha.toFixed(2)})`;
-          ctx.lineWidth=1.5+1.5*(k/pts.length);
-          ctx.beginPath(); ctx.moveTo(pts[k-1][0],pts[k-1][1]); ctx.lineTo(pts[k][0],pts[k][1]); ctx.stroke();
-        }
-      };
-      drawTrail('l','96,165,250');
-      drawTrail('r','16,185,129');
-
-      // Articulated hands
-      drawGuideHand(ctx,lh,'rgba(96,165,250,0.92)','#93c5fd',tx,ty);
-      drawGuideHand(ctx,rh,'rgba(16,185,129,0.95)','#34d399',tx,ty);
+      // Handshape close-up of the leading hand, in the top corner away from it so it never covers the hand.
+      const lead=sign.handedness==='Left hand'?(hands.l?'l':'r'):(hands.r?'r':'l');
+      const lh=hands[lead];
+      if(lh){
+        const box=Math.round(Math.min(cw,ch)*0.3), onRight=tx(lh[0])<cw/2;
+        const bx=onRight?cw-box-10:10, by=onRight?10:36;
+        ctx.fillStyle='rgba(9,11,15,0.72)'; ctx.strokeStyle='rgba(255,255,255,0.14)'; ctx.lineWidth=1;
+        ctx.beginPath(); ctx.roundRect?ctx.roundRect(bx,by,box,box,10):ctx.rect(bx,by,box,box); ctx.fill(); ctx.stroke();
+        let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+        for(let i=0;i<21;i++){ const x=tx(lh[i*2]), y=ty(lh[i*2+1]); x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
+        const pad=box*0.16, s=Math.min((box-2*pad)/Math.max(1,x1-x0),(box-2*pad-10)/Math.max(1,y1-y0));
+        const cx=bx+box/2-(x0+x1)/2*s, cy=by+box/2+6-(y0+y1)/2*s;
+        drawGuideHand(ctx,(i)=>[cx+tx(lh[i*2])*s,cy+ty(lh[i*2+1])*s],GUIDE_HAND_EDGE[lead]);
+        ctx.fillStyle='rgba(228,228,231,0.85)'; ctx.font='600 10px system-ui,sans-serif'; ctx.textAlign='left';
+        ctx.fillText('Handshape',bx+8,by+15);
+      }
 
       // Progress track bar along bottom edge
       ctx.fillStyle='rgba(255,255,255,0.12)';

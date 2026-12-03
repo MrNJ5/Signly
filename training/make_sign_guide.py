@@ -14,8 +14,13 @@ LANDMARKS = ROOT / "dataset" / "landmarks"
 OUT_GUIDE = ROOT / "www" / "lib" / "signs.json"
 MODEL_JSON = ROOT / "www" / "lib" / "model.json"
 
-N_KEYFRAMES = 20
-POSE_INDICES = (0, 9, 10, 11, 12, 13, 14, 15, 16)
+N_KEYFRAMES = 32
+# nose, mouth L/R, shoulders, elbows, wrists, then eyes (appended so indices 3/4 = shoulders, 7/8 = wrists)
+POSE_INDICES = (0, 9, 10, 11, 12, 13, 14, 15, 16, 2, 5)
+# Canvas box (0-1000): shoulder centre sits here and shoulders span SHOULDER_UNITS, leaving room for
+# the head above and the torso to the waist below.
+SHOULDER_CENTER = (500.0, 410.0)
+SHOULDER_UNITS = 330.0
 
 
 def interpolate_nan_2d(arr: np.ndarray) -> np.ndarray:
@@ -31,7 +36,7 @@ def interpolate_nan_2d(arr: np.ndarray) -> np.ndarray:
     return out
 
 
-def fill_short_hand_gaps(arr: np.ndarray, max_gap: int = 5) -> np.ndarray:
+def fill_short_hand_gaps(arr: np.ndarray, max_gap: int = 12) -> np.ndarray:
     out = arr.copy()
     valid = np.where(np.isfinite(out[:, 0, 0]))[0]
     if len(valid) < 2:
@@ -164,37 +169,38 @@ def active_stroke_slice(pose_sub: np.ndarray, l_raw: np.ndarray, r_raw: np.ndarr
     return s0, e0
 
 
-def normalize_for_canvas(pose_xy: np.ndarray, lh_xy: np.ndarray, rh_xy: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def normalize_for_canvas(pose_xy: np.ndarray, lh_xy: np.ndarray, rh_xy: np.ndarray,
+                         aspect: float = DEFAULT_ASPECT) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     p = pose_xy.copy()
     l = lh_xy.copy()
     r = rh_xy.copy()
-    p[:, :, 0] *= DEFAULT_ASPECT
-    l[:, :, 0] *= DEFAULT_ASPECT
-    r[:, :, 0] *= DEFAULT_ASPECT
+    # x is a fraction of the video width: scale by width/height so the body keeps its real proportions
+    p[:, :, 0] *= aspect
+    l[:, :, 0] *= aspect
+    r[:, :, 0] *= aspect
 
     sh_l = p[:, 3, :]
     sh_r = p[:, 4, :]
     valid_sh = np.isfinite(sh_l[:, 0]) & np.isfinite(sh_r[:, 0])
     if np.any(valid_sh):
         center = 0.5 * (np.nanmedian(sh_l[valid_sh], axis=0) + np.nanmedian(sh_r[valid_sh], axis=0))
-        sh_w = float(np.nanmedian(np.linalg.norm(sh_l[valid_sh] - sh_r[valid_sh], axis=-1)))
-        sh_w = max(0.08, sh_w)
-        cx = float(center[0])
-        cy = float(center[1]) - 0.14 * sh_w
-        span = sh_w * 3.1
+        sh_w = max(0.08, float(np.nanmedian(np.linalg.norm(sh_l[valid_sh] - sh_r[valid_sh], axis=-1))))
+        cx, cy = float(center[0]), float(center[1])
     else:
-        cx, cy, span = 0.5 * DEFAULT_ASPECT, 0.45, 0.9
+        cx, cy, sh_w = 0.5 * aspect, 0.55, 0.3
+    k = SHOULDER_UNITS / sh_w
 
     def to_box(arr: np.ndarray) -> np.ndarray:
+        # Wide clip only keeps ints sane: hands resting below the frame stay where they are, not on the edge.
         out = np.empty_like(arr)
-        out[:, :, 0] = np.clip(((arr[:, :, 0] - cx) / span + 0.5) * 1000.0, -80, 1080)
-        out[:, :, 1] = np.clip(((arr[:, :, 1] - cy) / span + 0.46) * 1000.0, -80, 1080)
+        out[:, :, 0] = np.clip((arr[:, :, 0] - cx) * k + SHOULDER_CENTER[0], -400, 1400)
+        out[:, :, 1] = np.clip((arr[:, :, 1] - cy) * k + SHOULDER_CENTER[1], -400, 1400)
         return out
 
     return to_box(p), to_box(l), to_box(r)
 
 
-def anatomical_tracks(npz: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+def anatomical_tracks(npz: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
     """Per-frame smoothed pose (T,33,2) and signer-left/right hands (T,21,2) via the live pipeline."""
     with np.load(npz) as d:
         t_ms, hands, labels, pose, size = d["t_ms"], d["hands"], d["hand_label"], d["pose"], d["size"]
@@ -216,7 +222,7 @@ def anatomical_tracks(npz: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, fl
         if pipe.hands[1] is not None:
             r_out[t] = pipe.hands[1][:, :2]
     duration_ms = float(t_ms[-1] - t_ms[0]) if T > 1 else 1000.0
-    return p_out, l_out, r_out, duration_ms
+    return p_out, l_out, r_out, duration_ms, aspect
 
 
 def main() -> None:
@@ -240,7 +246,7 @@ def main() -> None:
             sc = clip_score(tracks[0], tracks[1], tracks[2])
             if sc > best_sc:
                 best_c, best_sc, best_tracks = c, sc, tracks
-        pose_xy, l_raw, r_raw, clip_ms = best_tracks
+        pose_xy, l_raw, r_raw, clip_ms, aspect = best_tracks
         p_raw = pose_xy[:, list(POSE_INDICES), :]
 
         a_s, a_e = active_stroke_slice(p_raw, l_raw, r_raw)
@@ -248,7 +254,7 @@ def main() -> None:
         l_sub = fill_short_hand_gaps(l_raw[a_s:a_e])
         r_sub = fill_short_hand_gaps(r_raw[a_s:a_e])
 
-        p_box, l_box, r_box = normalize_for_canvas(p_sub, l_sub, r_sub)
+        p_box, l_box, r_box = normalize_for_canvas(p_sub, l_sub, r_sub, aspect)
 
         t_len = len(p_box)
         sample_idx = np.linspace(0, max(0, t_len - 1), N_KEYFRAMES).round().astype(int)
@@ -267,6 +273,8 @@ def main() -> None:
                 pf[12], pf[13],
                 pf[14], pf[15],
                 pf[16], pf[17],
+                pf[18], pf[19],
+                pf[20], pf[21],
             ]
             lh_ok = bool(np.all(np.isfinite(l_box[idx])))
             rh_ok = bool(np.all(np.isfinite(r_box[idx])))
@@ -362,7 +370,7 @@ def main() -> None:
 
     OUT_GUIDE.parent.mkdir(parents=True, exist_ok=True)
     OUT_GUIDE.write_text(
-        json.dumps({"version": 2, "poseJoints": 8, "count": len(signs_out), "signs": signs_out}, separators=(",", ":")),
+        json.dumps({"version": 3, "poseJoints": 10, "count": len(signs_out), "signs": signs_out}, separators=(",", ":")),
         encoding="utf-8",
     )
     print(f"Generated {OUT_GUIDE} ({OUT_GUIDE.stat().st_size / 1024:.1f} KB) covering {len(signs_out)} signs.")

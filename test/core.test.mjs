@@ -186,7 +186,7 @@ test('sign guide covers every trained word', () => {
     assert.ok(entry.durationMs >= 1000, 'positive duration');
     assert.ok(Array.isArray(entry.frames) && entry.frames.length >= 10, 'smooth keyframes');
     for (const f of entry.frames) {
-      assert.equal(f.p.length, 16, '8 upper-body pose joints');
+      assert.equal(f.p.length, 20, '10 upper-body pose joints (with eyes)');
       assert.ok(f.l !== null || f.r !== null, 'at least one hand visible');
       if (f.l) assert.equal(f.l.length, 42);
       if (f.r) assert.equal(f.r.length, 42);
@@ -304,4 +304,26 @@ test('blendPrototypes ignores far prototypes and wrong-size embeddings', () => {
   const emb = Float32Array.from([1, 0, 0]);
   assert.equal(blendPrototypes(probs, emb, [{ label: 'doctor', embedding: Float32Array.from([0, 1, 0]) }], labels), probs);
   assert.equal(blendPrototypes(probs, emb, [{ label: 'doctor', embedding: Float32Array.from([1, 0]) }], labels), probs);
+});
+
+test('a quick sign that ends before locking still commits its strongest candidate', () => {
+  const labels = ['hello', 'thanks', '__background__'];
+  const stab = createSignStabilizer({ emaAlpha: 1, minConfidence: 0.6, minMargin: 0.2, maxEntropy: 2.2, lockMs: 400 });
+  const feed = (p, t) => stab.step(Float32Array.from(p), labels, '__background__', t);
+  // 'hello' leads but stays under minConfidence: shown as a guess, never held long enough to lock
+  assert.equal(feed([0.5, 0.3, 0.2], 1000).state, 'uncertain');
+  assert.equal(feed([0.55, 0.25, 0.2], 1100).commit, false);
+  // the sign ends in a transition: hello is committed
+  const r = feed([0.1, 0.1, 0.8], 1200);
+  assert.equal(r.commit, true);
+  assert.equal(r.label, 'hello');
+  // one stray step is not enough, and hands leaving the camera ends the sign too
+  feed([0.2, 0.6, 0.2], 1300);
+  assert.equal(stab.end(1400), null);
+  feed([0.2, 0.6, 0.2], 1500);
+  feed([0.2, 0.55, 0.25], 1600);
+  assert.equal(stab.end(1700)?.label, 'thanks');
+  // a locked word is not committed a second time when the sign ends
+  [1800, 1900, 2000, 2300].forEach((t) => feed([0.9, 0.05, 0.05], t));
+  assert.equal(stab.end(2400), null);
 });

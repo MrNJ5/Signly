@@ -206,7 +206,8 @@ class WindowDataset(Dataset):
 
     def _augment(self, seq: np.ndarray) -> np.ndarray:
         if len(seq) >= 8 and random.random() < 0.7:  # signer speed / camera fps differences
-            factor = random.uniform(0.75, 1.35)
+            # A third of the speed changes are fast signing (up to ~2.2x), which often fails to lock in the app.
+            factor = random.uniform(0.45, 0.75) if random.random() < 0.33 else random.uniform(0.75, 1.35)
             target = max(6, int(round(len(seq) * factor)))
             idx = np.linspace(0, len(seq) - 1, target).round().astype(np.int64)
             seq = seq[idx]
@@ -371,16 +372,49 @@ def app_gate(strictness: float = DEFAULT_STRICTNESS) -> dict:
 
 def stabilize(probs: np.ndarray, bg_idx: int, prefix: dict[int, set[int]] | None = None, dt: int = 65,
               conf: float = 0.489, marg: float = 0.168, ent: float = 2.3, lock_ms: int = 379,
-              alpha: float = 0.45, rearm_ms: int = 2600, replace_ms: int = 2000) -> list[int]:
+              alpha: float = 0.45, rearm_ms: int = 2600, replace_ms: int = 2000,
+              flush_conf: float = 0.35, flush_marg: float = 0.08, flush_hits: int = 2) -> list[int]:
     """Port of createSignStabilizer (core.js) + the sentence it builds: the words a user would see.
-    prefix[x] holds shorter words that x starts like; x committed soon after one replaces it."""
+    prefix[x] holds shorter words that x starts like; x committed soon after one replaces it.
+    A sign that ends (background, or hands drop at the end of probs) with nothing locked commits its
+    strongest candidate if it led >= flush_hits steps with peak >= flush_conf."""
     ema, pend, since, last, last_at, saw, out = None, -1, 0, -1, -1e9, True, []
+    seg: dict[int, list] = {}  # label -> [peak, hits] since the last commit or sign end
+    committed = False
+
+    def commit(t1: int, now: int) -> None:
+        nonlocal last, last_at, saw, committed
+        if prefix and out and out[-1] == last and now - last_at <= replace_ms and last in prefix.get(t1, ()):
+            out[-1] = t1
+        else:
+            out.append(t1)
+        last, last_at, saw, committed = t1, now, False, True
+        seg.clear()
+
+    def end_sign(now: int) -> None:
+        nonlocal committed
+        if not committed and seg:
+            lbl, (peak, hits) = max(seg.items(), key=lambda kv: kv[1][0])
+            if hits >= flush_hits and peak >= flush_conf and (lbl != last or saw or now - last_at > rearm_ms):
+                commit(lbl, now)
+        seg.clear()
+        committed = False
+
+    now = 1000
     for i, pr in enumerate(probs):
         now = 1000 + i * dt
         ema = pr.copy() if ema is None else (1 - alpha) * ema + alpha * pr
         t1, t2 = np.argsort(-ema)[:2]
+        t1 = int(t1)
+        if t1 == bg_idx:
+            end_sign(now)
+            pend, since, saw = -1, 0, True
+            continue
+        if ema[t1] - ema[t2] >= flush_marg:
+            s = seg.setdefault(t1, [0.0, 0])
+            s[0], s[1] = max(s[0], float(ema[t1])), s[1] + 1
         nz = ema[ema > 1e-8]
-        if t1 == bg_idx or ema[t1] < conf or ema[t1] - ema[t2] < marg or float(-(nz * np.log(nz)).sum()) > ent:
+        if ema[t1] < conf or ema[t1] - ema[t2] < marg or float(-(nz * np.log(nz)).sum()) > ent:
             pend, since, saw = -1, 0, True
             continue
         if t1 != pend:
@@ -388,11 +422,8 @@ def stabilize(probs: np.ndarray, bg_idx: int, prefix: dict[int, set[int]] | None
             continue
         if now - since < lock_ms or not (t1 != last or saw or now - last_at > rearm_ms):
             continue
-        if prefix and out and out[-1] == last and now - last_at <= replace_ms and last in prefix.get(int(t1), ()):
-            out[-1] = int(t1)
-        else:
-            out.append(int(t1))
-        last, last_at, saw = int(t1), now, False
+        commit(t1, now)
+    end_sign(now + 600)  # hands leave the camera: app.js calls stabilizer.end()
     return out
 
 

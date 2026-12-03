@@ -1,4 +1,4 @@
-import { prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes } from './core.js?v=30';
+import { prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes } from './core.js?v=31';
 
 let model = null;
 let prototypes = [];
