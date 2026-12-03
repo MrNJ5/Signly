@@ -359,7 +359,7 @@ def bg_rejection(model, ds: WindowDataset, mean, std, bg_idx, n: int = 400) -> f
 
 
 # app.js DEFAULT_SETTINGS.threshold: keep in step so the app-level checks score what users get.
-DEFAULT_STRICTNESS = 0.85
+DEFAULT_STRICTNESS = 0.82
 
 
 def app_gate(strictness: float = DEFAULT_STRICTNESS) -> dict:

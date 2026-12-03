@@ -1,5 +1,5 @@
-    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=29';
-    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=29';
+    import { normalizeLandmarks, prepareSequenceModel, predictSequenceModel, embedSamples, blendPrototypes, isHolisticSample, createLandmarkPipeline, createSignStabilizer, createSentenceStore } from './lib/core.js?v=30';
+    import { probeWebGL2Gpu, shouldDownscaleForGpu, getOverlayDpr, PERF_PROFILES, initialPerfTier, nextPerfTier } from './lib/gpu.js?v=30';
 
     // MediaPipe runs on the main thread: its WASM loader uses importScripts, which a module worker cannot run.
     let FilesetResolver = null, HandLandmarker = null, PoseLandmarker = null;
@@ -8,7 +8,7 @@
     const SETTINGS_KEY = 'signbridge.settings.v1';
     const USE_TRAINED_MODEL = true;
     const HOLD_LOCK_MS = 350;
-    const DEFAULT_SETTINGS = { lang:'en-IN', rate:0.92, threshold:0.85, autoSpeak:true, mirror:true };
+    const DEFAULT_SETTINGS = { lang:'en-IN', rate:0.92, threshold:0.82, autoSpeak:true, mirror:true };
     let role = 'User', cameraStream = null, facingMode = 'user', handLandmarker = null, poseLandmarker = null;
     let trackerReady = false, handGpuActive = false, poseGpuActive = false, gpuRenderer = '', gpuFallbackReason = '', lastPredictionAt = 0, lastNoHandUiAt = 0, cameraSessionId = 0;
     const detectorCanvas=document.createElement('canvas'); const detectorContext=detectorCanvas.getContext('2d',{alpha:false,desynchronized:true});
@@ -115,15 +115,10 @@
       role=next;
       $('rolePill').textContent=next;
       document.body.classList.toggle('admin-mode',next==='Admin');
+      if(next!=='Admin'&&$('adminPage').classList.contains('active')) showPage('translator');
       syncProfileUi();
     }
-    function syncTeachPageCopy(){
-      const admin=role==='Admin';
-      $('adminTitle').textContent=admin?'Admin · Shared sign samples':'Teach Signly your signing';
-      $('adminSubtitle').textContent=admin?"Samples you record here help everyone's translator when it is unsure.":'Record a word 2–3 times. Signly uses your recordings on this device only, when it is unsure.';
-      $('logoutBtn').hidden=!admin;$('exportSamples').hidden=!admin;$('importSamples').hidden=!admin;
-    }
-    function showPage(which){ if(which==='admin') syncTeachPageCopy(); $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
+    function showPage(which){ if(which==='admin'&&role!=='Admin') which='translator'; $('translatorPage').classList.toggle('active',which==='translator'); $('adminPage').classList.toggle('active',which==='admin'); const slot=$(which==='admin'?'adminCameraSlot':'userCameraSlot'); if(slot && $('sharedCameraCard').parentElement!==slot) slot.appendChild($('sharedCameraCard')); }
     function showCameraError(title,sub){ handsShown=false; document.body.classList.remove('camera-live'); $('sharedCameraCard').classList.remove('is-live','has-hands'); $('cameraPlaceholder').style.display='flex'; $('cameraMessage').textContent=title; $('cameraSub').textContent=sub; $('enableCamera').style.display='inline-flex'; $('cameraStatus')&&($('cameraStatus').textContent='Off'); $('cameraDot')?.classList.remove('live'); syncCameraUi(); updateHoldBar('Camera paused','',0,false); }
 
     let holdState='';
@@ -264,7 +259,7 @@
     function initInferenceWorker(modelJson,modelBin){
       if(typeof Worker==='undefined') return false;
       try{
-        const worker=new Worker('./lib/inference-worker.js?v=29',{type:'module'});
+        const worker=new Worker('./lib/inference-worker.js?v=30',{type:'module'});
         worker.addEventListener('message',(event)=>{
           const msg=event.data;
           if(!msg) return;
@@ -418,7 +413,8 @@
       return wordModel?.displayNames?.[label] || guideData?.signs?.[label]?.display || String(label||'').replace(/_/g,' ');
     }
     function stabilizerOverrides(){
-      const s=Math.max(0.6,Math.min(0.95,settings.threshold||0.85));
+      // Strictness is an admin setting; everyone else gets the default.
+      const s=Math.max(0.6,Math.min(0.95,(role==='Admin'?settings.threshold:DEFAULT_SETTINGS.threshold)||0.82));
       return {
         minConfidence: 0.28 + (s - 0.60) * 0.95,
         minMargin: 0.08 + (s - 0.60) * 0.40,
@@ -872,7 +868,7 @@
     }
     $('menuLogin').addEventListener('click',triggerLoginFlow);
     $('menuProfile').addEventListener('click',()=>{ syncProfileUi(); openModal($('profileModal')); });
-    $('menuTeach').addEventListener('click',()=>{ setMenuOpen(false); showPage('admin'); renderSamples(); });
+    $('menuAdmin').addEventListener('click',()=>{ setMenuOpen(false); showPage('admin'); renderSamples(); });
     $('teachBackBtn').addEventListener('click',()=>showPage('translator'));
     $('profileClose').addEventListener('click',()=>closeModal($('profileModal')));
     $('profileAuthBtn').addEventListener('click',()=>{ closeModal($('profileModal')); triggerLoginFlow(); });
@@ -917,7 +913,7 @@
         isAuthenticated=true; currentUser=u;
         closeModal($('loginModal'));$('adminUser').value='';
         if(u.role==='Admin'){
-          setRole('Admin');showPage('admin');renderSamples();$('syncLocalBtn').classList.add('show');
+          setRole('Admin');renderSamples();$('syncLocalBtn').classList.add('show');
           if(apiReady)await refreshCloudSamples();
           toast('Signed in as admin');
         }else{

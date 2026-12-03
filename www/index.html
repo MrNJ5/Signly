@@ -638,7 +638,9 @@
     .admin-title h1 { font-size: 19px; letter-spacing: -0.025em; margin: 0 0 2px; }
     .admin-title p { margin: 0; color: var(--muted); font-size: 12px; }
     .admin-actions { display: flex; align-items: center; gap: 4px; }
-    .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 10px; min-height: 0; height: 100%; }
+    .menu-item.admin-only { display: none; }
+    body.admin-mode .menu-item.admin-only { display: flex; }
+    .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; height: 100%; }
     .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-edge); padding: 16px; min-width: 0; min-height: 0; overflow: hidden; }
     .admin-card h2 { font-size: 14px; margin: 0 0 4px; }
     .admin-card .desc { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
@@ -1237,10 +1239,10 @@
           </span>
           <span class="menu-item-badge" id="menuRoleBadge">Guest</span>
         </button>
-        <button class="menu-item" id="menuTeach" type="button" role="menuitem">
+        <button class="menu-item admin-only" id="menuAdmin" type="button" role="menuitem">
           <span class="menu-item-left">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-2a2 2 0 0 0-4 0"/></svg>
-            <span>Teach a sign</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+            <span>Admin settings</span>
           </span>
         </button>
         <button class="menu-item" id="menuLogin" type="button" role="menuitem">
@@ -1356,8 +1358,8 @@
         <div class="admin-side">
           <div class="admin-title">
             <div>
-              <h1 id="adminTitle">Teach Signly your signing</h1>
-              <p id="adminSubtitle">Record a word 2–3 times. Signly uses your recordings on this device only, when it is unsure.</p>
+              <h1 id="adminTitle">Admin settings</h1>
+              <p id="adminSubtitle">Samples you record here help everyone's translator when it is unsure.</p>
             </div>
             <div class="admin-actions">
               <button class="text-btn" id="teachBackBtn" type="button">Back to translator</button>
@@ -1368,6 +1370,12 @@
             </div>
           </div>
           <div class="admin-grid">
+            <section class="admin-card">
+              <h2>Recognition</h2>
+              <label class="field-label" for="setThreshold">Strictness · <span id="thresholdValue" class="mono">82</span></label>
+              <input class="field range" type="range" id="setThreshold" min="60" max="95" step="1" />
+              <p class="admin-note">Higher adds fewer wrong words but misses more signs. Applies on this device while signed in as admin; everyone else uses 82.</p>
+            </section>
             <section class="admin-card add-card">
               <h2>Record a sign</h2>
               <p class="desc">Pick a word, sign it in front of the camera, and record.</p>
@@ -1524,8 +1532,6 @@
       </select>
       <label class="field-label" for="setRate">Speech rate · <span id="rateValue" class="mono">0.92</span></label>
       <input class="field range" type="range" id="setRate" min="0.6" max="1.3" step="0.05" />
-      <label class="field-label" for="setThreshold">Strictness · <span id="thresholdValue" class="mono">85</span></label>
-      <input class="field range" type="range" id="setThreshold" min="60" max="95" step="1" />
       <label class="check-row"><input type="checkbox" id="setAutoSpeak" /> Speak sentence automatically</label>
       <label class="check-row"><input type="checkbox" id="setMirror" /> Mirror camera preview</label>
       <div class="modal-actions"><button class="secondary-btn" id="settingsClose" type="button">Done</button></div>
@@ -1556,7 +1562,7 @@
       <div class="sheet-grabber" aria-hidden="true"></div>
       <div class="guide-head">
         <div>
-          <h2 id="guideTitle">INCLUDE Sign Guide</h2>
+          <h2 id="guideTitle">Sign Guide</h2>
           <p id="guideSubtitle">Browse all 262 Indian Sign Language signs with slow-paced animations and step-by-step instructions.</p>
         </div>
         <button type="button" class="icon-close" id="guideClose" aria-label="Close sign guide">
@@ -1642,6 +1648,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./app.js?v=29"></script>
+  <script type="module" src="./app.js?v=30"></script>
 </body>
 </html>
