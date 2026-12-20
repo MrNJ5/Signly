@@ -44,19 +44,19 @@ test('trims labels to 40 characters', () => {
 });
 
 test('admin check requires both username and password', async () => {
-  const env = { ADMIN_USER: 'Signbridge', ADMIN_PASS: '12345678' };
+  const env = { ADMIN_USER: 'Signly', ADMIN_PASS: '12345678' };
   const request = (user, pass) => new Request('https://example.com/api/login', {
     method: 'POST', headers: user ? { 'x-admin-user': user, 'x-admin-pass': pass } : {}
   });
-  assert.equal(await isAdmin(request('Signbridge', '12345678'), env), true);
-  assert.equal(await isAdmin(request('Signbridge', 'wrong'), env), false);
+  assert.equal(await isAdmin(request('Signly', '12345678'), env), true);
+  assert.equal(await isAdmin(request('Signly', 'wrong'), env), false);
   assert.equal(await isAdmin(request('wrong', '12345678'), env), false);
   assert.equal(await isAdmin(request('', ''), env), false);
-  assert.equal(await isAdmin(request('Signbridge', '12345678'), {}), false);
+  assert.equal(await isAdmin(request('Signly', '12345678'), {}), false);
 });
 
 test('signed session cookie authenticates and expires properly', async () => {
-  const env = { ADMIN_USER: 'Signbridge', ADMIN_PASS: '12345678' };
+  const env = { ADMIN_USER: 'Signly', ADMIN_PASS: '12345678' };
   const token = await createSessionToken(env);
   assert.equal(await verifySessionToken(token, env), true);
   assert.equal(await verifySessionToken('tampered.token', env), false);
@@ -69,12 +69,12 @@ test('signed session cookie authenticates and expires properly', async () => {
 });
 
 test('login sets HttpOnly cookie and logout clears it', async () => {
-  const env = { ADMIN_USER: 'Signbridge', ADMIN_PASS: '12345678' };
+  const env = { ADMIN_USER: 'Signly', ADMIN_PASS: '12345678' };
   const res = await loginPost({
     request: new Request('https://example.com/api/login', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ user: 'Signbridge', pass: '12345678' })
+      body: JSON.stringify({ user: 'Signly', pass: '12345678' })
     }),
     env
   });

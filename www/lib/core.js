@@ -271,7 +271,7 @@ export function createSentenceStore({ limit = 20, cooldownMs = 900 } = {}) {
   };
 }
 
-// --- Holistic v4 Feature Extraction & SignBridgeNet Sequence Inference ---
+// --- Holistic v4 Feature Extraction & Signly Sequence Inference ---
 export const HOLISTIC_STATIC_DIM = 196;
 const DEFAULT_ASPECT = 1.0;
 const FINGER_TRIPLETS = [[1, 2, 4], [5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]];
@@ -472,7 +472,28 @@ export function createLandmarkPipeline({ sampleMs = 62, window = 32 } = {}) {
         }
       }
     }
-    // Unmirrored frames: MediaPipe "Right" is the signer's left hand (slot 0).
+    // Without pose wrists, keep temporal slot continuity by wrist proximity so 1-frame MediaPipe handedness flips don't swap Left/Right.
+    const wd = (a, b) => Math.hypot((a[0].x - b[0].x) * aspect, a[0].y - b[0].y);
+    if (rawHands.length === 1 && (hands[0] || hands[1])) {
+      const d0 = hands[0] ? wd(rawHands[0], hands[0]) : Infinity;
+      const d1 = hands[1] ? wd(rawHands[0], hands[1]) : Infinity;
+      const bestSlot = d0 <= d1 ? 0 : 1;
+      const bestDist = Math.min(d0, d1);
+      if (bestDist < 0.22) {
+        smoothSlot(bestSlot, rawHands[0]);
+        return next;
+      }
+    } else if (rawHands.length >= 2 && hands[0] && hands[1]) {
+      const h0 = rawHands[0], h1 = rawHands[1];
+      const cost01 = wd(h0, hands[0]) + wd(h1, hands[1]);
+      const cost10 = wd(h0, hands[1]) + wd(h1, hands[0]);
+      if (Math.min(cost01, cost10) < 0.45) {
+        if (cost01 <= cost10) { smoothSlot(0, h0); smoothSlot(1, h1); }
+        else { smoothSlot(0, h1); smoothSlot(1, h0); }
+        return next;
+      }
+    }
+    // Fresh entry fallback: MediaPipe "Right" is the signer's left hand (slot 0) on unmirrored frames.
     rawHands.slice(0, 2).forEach((raw, i) => {
       const c = handedness?.[i]?.[0];
       const category = c?.categoryName || c?.displayName || c?.category_name || '';

@@ -1,5 +1,5 @@
 {
-  "name": "signbridge-isl-to-speech",
+  "name": "signly-isl-to-speech",
   "version": "3.1.0",
   "type": "module",
   "private": true,

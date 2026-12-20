@@ -1,4 +1,4 @@
--- SignBridge registered user accounts. D1 (SQLite).
+-- Signly registered user accounts. D1 (SQLite).
 create table if not exists users (
   id text primary key,
   name text not null,

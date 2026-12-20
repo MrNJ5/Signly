@@ -343,3 +343,22 @@ test('after a flush at a transition the next quick sign can be flushed too', () 
   feed([0.2, 0.55, 0.25], 1400);
   assert.equal(stab.end(1500)?.label, 'thanks');
 });
+
+test('assignHands keeps left/right slot continuity when MediaPipe handedness flickers without pose', () => {
+  const pipe = createLandmarkPipeline();
+  const makeAt = (cx) => hand().map((p) => ({ x: p.x - 0.5 + cx, y: p.y, z: p.z }));
+  const hLeft = makeAt(0.7);  // unmirrored MediaPipe "Right" -> slot 0
+  const hRight = makeAt(0.3); // unmirrored MediaPipe "Left" -> slot 1
+  const r1 = pipe.step([hLeft, hRight], [[{ categoryName: 'Right' }], [{ categoryName: 'Left' }]], null, 1, 100);
+  assert.ok(r1.hands[0] && r1.hands[1]);
+  // Flip MediaPipe labels on next frame while wrists stay near same positions
+  const r2 = pipe.step([hLeft, hRight], [[{ categoryName: 'Left' }], [{ categoryName: 'Right' }]], null, 1, 165);
+  assert.ok(Math.abs(r2.hands[0][0].x - r1.hands[0][0].x) < 0.05);
+  assert.ok(Math.abs(r2.hands[1][0].x - r1.hands[1][0].x) < 0.05);
+  // Single-hand flicker also stays in the same slot
+  const pipe1 = createLandmarkPipeline();
+  const s1 = pipe1.step([hLeft], [[{ categoryName: 'Right' }]], null, 1, 100);
+  assert.ok(s1.hands[0] && !s1.hands[1]);
+  const s2 = pipe1.step([hLeft], [[{ categoryName: 'Left' }]], null, 1, 165);
+  assert.ok(s2.hands[0] && !s2.hands[1]);
+});

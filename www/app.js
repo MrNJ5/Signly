@@ -200,14 +200,19 @@
     // while the user may already be signing, so its first run waits until no hands are in view (nothing to
     // track then), or 10 s at most. It runs on the live frame so both pose stages compile.
     async function warmPoseWhenIdle(landmarker){
-      const until=performance.now()+10000;
-      while(performance.now()<until&&(handsShown||performance.now()-lastHandsAt<600)) await new Promise(r=>setTimeout(r,200));
+      // Wait until hands are genuinely absent (or tier drops to low) so shader compile never freezes active signing.
+      while(cameraOn&&(handsShown||performance.now()-lastHandsAt<900)){
+        if(isMobileDevice()&&perfTier==='low') return false;
+        await new Promise(r=>setTimeout(r,250));
+      }
+      if(isMobileDevice()&&perfTier==='low') return false;
       const video=$('cameraVideo');
       const src=cameraOn&&video.readyState>=2&&video.videoWidth?video:Object.assign(document.createElement('canvas'),{width:64,height:64});
       const ts=Math.max(lastPoseMpTimestamp+1,Math.round(performance.now()));
       lastPoseMpTimestamp=ts;
       try{ landmarker.detectForVideo(src,ts); }catch(e){ console.warn('Pose warm-up frame failed',e); }
       if(perfLog) perfLog.marks.poseWarm=performance.now();
+      return true;
     }
     async function initHands(){
       try{
@@ -266,9 +271,10 @@
         await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
         trackerReady=true;if(perfLog) perfLog.marks.trackerReady=performance.now();
         syncProfileUi();
-        // Load pose tracker in the background so two-hand tracking starts immediately
-        if(PoseLandmarker){
+        // Load pose tracker in the background on capable devices; skip on low-tier or struggling phones to avoid 3s freezes.
+        if(PoseLandmarker&&!(isMobileDevice()&&perfTier==='low')){
           const poseAsset=await fetchModelAsset('pose_landmarker_lite.task');
+          if(isMobileDevice()&&(perfTier==='low'||frameCostEma>35)) return;
           const poseCommon={runningMode:'VIDEO',numPoses:1,minPoseDetectionConfidence:.45,minPosePresenceConfidence:.45,minTrackingConfidence:.45};
           const poseGpu=probeWebGL2Gpu();
           let poseSwapPromise=null;
@@ -276,7 +282,8 @@
             const next=useGpu
               ? await PoseLandmarker.createFromOptions(vision,{...poseCommon,canvas:poseGpu.canvas,baseOptions:{modelAssetBuffer:poseAsset,delegate:'GPU'}})
               : await PoseLandmarker.createFromOptions(vision,{...poseCommon,baseOptions:{modelAssetBuffer:poseAsset}});
-            await warmPoseWhenIdle(next);
+            const warmed=await warmPoseWhenIdle(next);
+            if(!warmed){ try{ next.close(); }catch{} return; }
             const prev=poseLandmarker;
             poseLandmarker=next;
             poseGpuActive=useGpu;
@@ -563,12 +570,12 @@
       if(!cameraOn||!trackerReady||video.readyState<2||!video.videoWidth)return;
       const videoTime=metadata?.mediaTime??video.currentTime;
       if(videoTime===lastVideoTime)return;
-      const minInterval=lastDetectMs>28?Math.min(72,Math.round(lastDetectMs*1.2)):33;
+      const mobile=isMobileDevice();
+      const minInterval=lastDetectMs>28?Math.min(mobile?85:72,Math.round(lastDetectMs*(mobile?1.25:1.2))):33;
       // Slack for frame-timing jitter: a 30 fps camera delivers frames ~33 ms apart, sometimes a little less.
       if(now-lastDetectAt<minInterval-6)return;
       lastVideoTime=videoTime;lastDetectAt=now;if(perfLog) perfLog.frameMt=videoTime;
       const t0=performance.now();
-      const mobile=isMobileDevice();
       try{
         let cpuSource=null;
         const ensureScaledCanvas=()=>{
@@ -588,8 +595,8 @@
         const poseEvery=Math.max(perf.poseEvery,lastDetectMs>24?5:1);
         const handsFound=Boolean(result.landmarks?.length);
         if(!handsFound) poseCostShare=0;
-        // Pose only feeds features while hands are visible; skipping it when idle saves heat and battery on phones.
-        const wantPose=Boolean(poseLandmarker&&handsFound&&(poseTick%poseEvery===1||!smoothedPose));
+        // Pose only feeds features while hands are visible; skip on low-tier phones to keep touch & UI responsive.
+        const wantPose=Boolean(poseLandmarker&&handsFound&&!(mobile&&perfTier==='low')&&(poseTick%poseEvery===1||!smoothedPose));
         let poseRes=null;
         if(wantPose&&!mobile){
           const poseTs=Math.max(lastPoseMpTimestamp+1,ts);
@@ -614,15 +621,15 @@
             }catch{}
             poseCostShare=(performance.now()-p0)/poseEvery;
           };
-          if(window.requestIdleCallback) requestIdleCallback(runPose,{timeout:60}); else setTimeout(runPose,0);
+          if(window.requestIdleCallback) requestIdleCallback(runPose,{timeout:120}); else setTimeout(runPose,16);
         }
       }catch(err){ console.warn('Detection frame skipped',err); }
       finally{ lastDetectMs=performance.now()-t0; trackFrameCost(lastDetectMs+(mobile?poseCostShare:0)); }
     }
-    // Rolling detect cost; after enough samples, drop to a lighter tier if the device cannot keep up (also catches thermal throttling).
+    // Rolling detect cost; adapt quickly on phones so a lagging device drops tier within ~2.5 s.
     function trackFrameCost(ms){
-      frameCostEma=frameCostSamples?frameCostEma*0.92+ms*0.08:ms;
-      if(++frameCostSamples<90||frameCostSamples%30) return;
+      frameCostEma=frameCostSamples?frameCostEma*0.90+ms*0.10:ms;
+      if(++frameCostSamples<24||frameCostSamples%15) return;
       const next=nextPerfTier(perfTier,frameCostEma);
       if(next!==perfTier){
         perfTier=next; perf=PERF_PROFILES[next]; document.documentElement.dataset.perf=next;
@@ -1025,7 +1032,7 @@
     $('exportSamples').addEventListener('click',()=>{
       if(!samples.length){toast('No samples to export.');return;}
       const blob=new Blob([JSON.stringify({version:1,exportedAt:new Date().toISOString(),samples},null,2)],{type:'application/json'});
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`signbridge-samples-${new Date().toISOString().slice(0,10)}.json`;a.click();
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`signly-samples-${new Date().toISOString().slice(0,10)}.json`;a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     });
     $('importSamples').addEventListener('click',()=>$('importFile').click());
@@ -1035,7 +1042,7 @@
       try{
         const parsed=JSON.parse(await file.text());
         const incoming=Array.isArray(parsed)?parsed:parsed.samples;
-        if(!Array.isArray(incoming))throw new Error('Not a SignBridge sample file');
+        if(!Array.isArray(incoming))throw new Error('Not a Signly sample file');
         const byId=new Map(samples.map(s=>[s.id,s]));
         let added=0;
         for(const s of incoming){
