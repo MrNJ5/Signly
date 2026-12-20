@@ -638,17 +638,20 @@
 
     /* Admin Page */
     .admin-layout { height: 100%; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); gap: 14px; }
-    .admin-side { height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; }
-    .admin-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 2px; }
-    .admin-title h1 { font-size: 19px; letter-spacing: -0.025em; margin: 0 0 2px; }
-    .admin-title p { margin: 0; color: var(--muted); font-size: 12px; }
+    .admin-side { height: 100%; min-height: 0; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+    .admin-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; padding: 0 2px; }
+    .admin-title h1 { font-size: 18px; letter-spacing: -0.025em; margin: 0 0 1px; }
+    .admin-title p { margin: 0; color: var(--muted); font-size: 11px; }
     .admin-actions { display: flex; align-items: center; gap: 4px; }
     .menu-item.admin-only { display: none; }
     body.admin-mode .menu-item.admin-only { display: flex; }
-    .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; min-height: 0; height: 100%; }
-    .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-edge); padding: 16px; min-width: 0; min-height: 0; overflow: hidden; }
+    .admin-grid { display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr); gap: 8px; min-height: 0; height: 100%; }
+    .admin-card { background: var(--surface); backdrop-filter: blur(22px) saturate(140%); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow), var(--card-edge); padding: 10px 14px; min-width: 0; min-height: 0; overflow: hidden; }
     .admin-card h2 { font-size: 14px; margin: 0 0 4px; }
-    .admin-card .desc { font-size: 12px; color: var(--muted); margin: 0 0 10px; line-height: 1.45; }
+    .admin-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+    .admin-card-head h2 { margin: 0; }
+    .admin-card-head .field-label { margin: 0; }
+    .admin-card .desc { font-size: 12px; color: var(--muted); margin: 0 0 8px; line-height: 1.4; }
 
     .field-label { display: block; font-size: 12px; font-weight: 600; margin: 10px 0 6px; }
     .field {
@@ -671,31 +674,34 @@
     .pass-eye { position: absolute; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); display: grid; place-items: center; }
     .pass-eye svg { width: 17px; height: 17px; }
 
-    .admin-formline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+    .admin-formline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
     .admin-formline .field-label { grid-column: 1 / -1; margin: 0 0 -2px; }
+    .add-card .field { min-height: 36px; padding: 6px 10px; }
+    .add-card .primary-btn { min-height: 36px; padding: 6px 14px; }
     .record-symbol { width: 9px; height: 9px; border-radius: 50%; background: var(--red); display: inline-block; flex: none; }
-    .record-box { background: var(--subtle); border: 1px dashed var(--line); border-radius: 12px; padding: 9px 12px; margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .record-box { background: var(--subtle); border: 1px dashed var(--line); border-radius: 12px; padding: 6px 10px; margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .record-tools { display: flex; align-items: center; gap: 8px; }
     .countdown { font-weight: 700; color: var(--accent); font-size: 14px; min-width: 32px; text-align: center; }
-    .stop-btn { border: 0; border-radius: 999px; padding: 8px 14px; background: var(--ink); color: var(--surface-solid); font-size: 12px; font-weight: 600; display: none; }
+    .stop-btn { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--ink); color: var(--surface-solid); font-size: 12px; font-weight: 600; display: none; }
     .stop-btn.show { display: inline-flex; }
-    .cloud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+    .cloud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 0; }
     .cloud-pill { font-size: 11px; color: var(--muted); }
     .cloud-pill.ready { color: var(--accent); }
     .cloud-pill.error { color: var(--red); }
-    .sync-cloud-btn { display: none; border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 600; }
+    .sync-cloud-btn { display: none; border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; }
     .sync-cloud-btn.show { display: inline-flex; }
     .record-indicator { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
     .record-indicator.recording .dot { background: var(--red); animation: pulseGlow 1s infinite; }
-    .admin-note { font-size: 11px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
-    .samples-card { display: flex; flex-direction: column; }
+    .admin-note { font-size: 11px; color: var(--muted); line-height: 1.4; margin: 4px 0 0; }
+    .samples-card { display: flex; flex-direction: column; min-height: 220px; }
+    .samples-card h2 { margin-bottom: 6px; }
     .sample-list { display: flex; flex-direction: column; overflow: auto; min-height: 0; flex: 1; }
-    .sample-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .sample-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); }
     .sample-row:last-child { border-bottom: 0; }
     .sample-name { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
     .sample-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
     .sample-actions { display: flex; gap: 6px; flex-shrink: 0; }
-    .small-btn { border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; min-height: 36px; padding: 6px 12px; font-size: 12px; font-weight: 600; }
+    .small-btn { border: 1px solid var(--line); background: var(--surface-solid); color: var(--ink); border-radius: 999px; min-height: 30px; padding: 4px 10px; font-size: 12px; font-weight: 600; }
     .empty-list { padding: 24px 10px; text-align: center; color: var(--muted); font-size: 13px; }
 
     /* Auth Modal Tabs & OAuth */
@@ -1177,7 +1183,7 @@
       .admin-layout { height: auto; grid-template-columns: 1fr; grid-template-rows: auto auto; gap: 12px; }
       .admin-side { height: auto; grid-template-rows: auto auto; }
       .admin-grid { height: auto; }
-      .sample-list { max-height: 320px; }
+      .sample-list { max-height: 420px; }
 
       .modal-backdrop { align-items: flex-end; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
       .modal {
@@ -1379,17 +1385,23 @@
           </div>
           <div class="admin-grid">
             <section class="admin-card">
-              <h2>Recognition</h2>
-              <label class="field-label" for="setThreshold">Strictness · <span id="thresholdValue" class="mono">82</span></label>
+              <div class="admin-card-head">
+                <h2>Recognition</h2>
+                <label class="field-label" for="setThreshold">Strictness · <span id="thresholdValue" class="mono">82</span></label>
+              </div>
               <input class="field range" type="range" id="setThreshold" min="60" max="95" step="1" />
               <p class="admin-note">Higher adds fewer wrong words but misses more signs. Applies on this device while signed in as admin; everyone else uses 82.</p>
             </section>
             <section class="admin-card add-card">
-              <h2>Record a sign</h2>
-              <p class="desc">Pick a word, sign it in front of the camera, and record.</p>
+              <div class="admin-card-head">
+                <h2>Record a sign</h2>
+                <div class="cloud-row">
+                  <div class="cloud-pill" id="cloudStatus">Local sample storage · Cloud not connected</div>
+                  <button class="sync-cloud-btn" id="syncLocalBtn" type="button">Sync local samples</button>
+                </div>
+              </div>
               <div class="admin-formline">
-                <label class="field-label" for="newLabel">Sign / word</label>
-                <input class="field" id="newLabel" maxlength="40" placeholder="Example: Hello" autocomplete="off" list="modelLabelOptions" />
+                <input class="field" id="newLabel" maxlength="40" placeholder="Example: Hello" aria-label="Sign / word" autocomplete="off" list="modelLabelOptions" />
                 <datalist id="modelLabelOptions"></datalist>
                 <button class="primary-btn" id="recordBtn" type="button"><span class="record-symbol" aria-hidden="true"></span>Record sample</button>
               </div>
@@ -1401,14 +1413,9 @@
                 </div>
               </div>
               <div class="admin-note" id="recordHelp">3-second countdown, then record for as long as needed. Press Stop &amp; save when finished.</div>
-              <div class="cloud-row">
-                <div class="cloud-pill" id="cloudStatus">Local sample storage · Cloud not connected</div>
-                <button class="sync-cloud-btn" id="syncLocalBtn" type="button">Sync local samples</button>
-              </div>
             </section>
             <section class="admin-card samples-card">
               <h2>Saved samples <span id="sampleCount" class="mono" style="font-size:11px;color:var(--muted);font-weight:500"></span></h2>
-              <p class="desc">Edit, replace, or delete a sample.</p>
               <div class="sample-list" id="sampleList"><div class="empty-list">No samples yet. Record your first sign.</div></div>
             </section>
           </div>
