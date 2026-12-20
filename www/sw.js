@@ -1,4 +1,4 @@
-const CACHE = 'signly-v45';
+const CACHE = 'signly-v46';
 const CORE = [
   './',
   './index.html',

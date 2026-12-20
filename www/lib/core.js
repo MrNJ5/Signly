@@ -493,11 +493,11 @@ export function createLandmarkPipeline({ sampleMs = 62, window = 32 } = {}) {
         return next;
       }
     }
-    // Fresh entry fallback: MediaPipe "Right" is the signer's left hand (slot 0) on unmirrored frames.
+    // Fresh entry fallback: Left hand -> slot 0 (white, matches pose[15]), Right hand -> slot 1 (blue, matches pose[16]).
     rawHands.slice(0, 2).forEach((raw, i) => {
       const c = handedness?.[i]?.[0];
       const category = c?.categoryName || c?.displayName || c?.category_name || '';
-      let slot = /right/i.test(category) ? 0 : /left/i.test(category) ? 1 : (i === 0 ? 1 : 0);
+      let slot = /left/i.test(category) ? 0 : /right/i.test(category) ? 1 : (i === 0 ? 1 : 0);
       if (next[slot] !== null) slot = slot === 0 ? 1 : 0;
       smoothSlot(slot, raw);
     });
